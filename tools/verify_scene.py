@@ -30,6 +30,37 @@ BATTLES = {
     "bm_inf_os_inf4": battle((OS, "river", 0, 100, 39), (BM, "plain", 1, 100, 79), "right"),
     "bm_inf_os_inf5": battle((OS, "plain", 1, 100, 90), (BM, "plain", 1, 67, 11), "left"),
 }
+GE, YC, BH = (dict(unit="infantry", army=a, co=c) for a, c in (("ge", "eagle"), ("yc", "kanbei"), ("bh", "hawke")))
+
+
+def from_ram(name, left, right, bg_left="plain", bg_right="plain", stars=(1, 1)):
+    """A battle whose HP is read from the capture; the attacker is on the left."""
+    ram = np.fromfile(ROOT / "captures" / name / "iwram.bin", np.uint8).reshape(-1, 0x8000)
+    hp = lambda at: (int(ram[110, at]), int(ram[370, at]))
+    return battle((left, bg_left, stars[0], *hp(0x5DA)), (right, bg_right, stars[1], *hp(0x5DE)), "left")
+
+
+for _d in sorted((ROOT / "captures").glob("p2_hp_*")):
+    _n = _d.name
+    BATTLES[_n] = (from_ram(_n, OS, BM, "hq_os", "hq_bm", (4, 4)) if _n == "p2_hp_50_100" else
+                   from_ram(_n, OS, BM, "plain_city", "hq_bm", (1, 4)) if _n == "p2_hp_90_90" else from_ram(_n, OS, BM))
+for _n, _l, _r in (("p3_nat_3_4", GE, YC), ("p3_nat_4_5", YC, BH), ("p3_nat_5_3", BH, GE)):
+    BATTLES[_n] = from_ram(_n, _l, _r)
+for _n, _l, _r in (("p2_river_1_2", OS, BM), ("p3_natriver_2_3", BM, GE), ("p3_natriver_3_4", GE, YC), ("p3_natriver_4_5", YC, BH), ("p3_natriver_5_1", BH, OS)):
+    BATTLES[_n] = from_ram(_n, _l, _r, "river", "river", (0, 0))
+
+BATTLES["p4_mech0_infantry0"] = from_ram("p4_mech0_infantry0", {**OS, "unit": "mech"}, BM)
+
+# mountains: firing down, up and level, small groups, all nations
+_S = [OS, BM, GE, YC, BH]
+for _i in range(5):
+    BATTLES[f"p5_high_infantry2_{_i + 1}"] = from_ram(f"p5_high_infantry2_{_i + 1}", _S[_i], _S[(_i + 1) % 5], "mountain", "plain_mountain", (4, 1))
+for _n in ("p5_high_high", "p5_high_hp_80", "p5_high_hp_60", "p5_high_hp_40", "p5_high_hp_20"):
+    BATTLES[_n] = from_ram(_n, OS, BM, "mountain", "mountain", (4, 4))
+BATTLES["p5_at_high_infantry2"] = from_ram("p5_at_high_infantry2", OS, BM, "plain_mountain", "mountain", (1, 4))
+BATTLES["p5_at_high_mech2"] = from_ram("p5_at_high_mech2", {**OS, "unit": "mech"}, BM, "plain_mountain", "mountain", (1, 4))
+BATTLES["p5_high_mech2_1"] = from_ram("p5_high_mech2_1", {**OS, "unit": "mech"}, {**BM, "unit": "mech"}, "mountain", "plain_mountain", (4, 1))
+BATTLES["p5_river_mech2_1"] = from_ram("p5_river_mech2_1", {**OS, "unit": "mech"}, {**BM, "unit": "mech"}, "river", "plain", (0, 1))
 
 
 def main():

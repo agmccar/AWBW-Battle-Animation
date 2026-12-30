@@ -3,7 +3,8 @@
 A userscript that plays Advance Wars 2 (GBA) battle scenes on AWBW when one unit attacks another, reproduced as
 faithfully as we can. Sister project of `../power_animation`, whose capture method and userscript structure it reuses.
 
-Status (2026-12-30): Phase 2. Infantry battles play on a mock AWBW page; not yet tried on the real site. Details are in §8.
+Status (2026-12-30): Phase 2. Infantry battles play on the real site (author's test, OS and BM). All five AW2 armies, 18 CO faces and every
+common terrain are in since; that version has only run on the mock page. Details are in §8.
 
 ## 1. Decisions
 
@@ -14,13 +15,13 @@ Status (2026-12-30): Phase 2. Infantry battles play on a mock AWBW page; not yet
 | First milestone | **Infantry vs Infantry**, OS vs BM, HQ terrain, end to end |
 | Packaging | **Separate userscript and repo.** Copy proven code from `power_animation`; the two must coexist |
 | Engine | **Separate from the userscript.** `engine/` stands alone so other developers can review and adapt it (e.g. for AWBW's standalone replay viewer); the userscript only copies it in. See §3 |
-| Armies not in AW2 | **Palette recolour** of an AW2 army for the first release; **custom art** replaces it later |
+| Armies not in AW2 | For now an exact, **untinted copy of Orange Star** (author, 2026-12-30). Follow-up, §6: recolours, then custom art |
 | Units not in AW2 | **Skipped** for now: no scene plays. Open follow-up, see §5 |
 | Defence stars | Show **AWBW's** values. Believed to equal AW2's; record any differences in §5 |
 | Capture | **Lua edits RAM** to set up matchups. The ROM and `.sav` are never modified |
 | Map during a scene | **Results are held until the scene closes** (HP, explosion). A click skips; a new action ends it early |
 | First public release | Sound, CO faces, speed setting |
-| Later | Pipe seam attacks (`AttackSeam`) |
+| Never | Pipe seam attacks (`AttackSeam`): AW2 has no battle animation for them (author) |
 
 Carried over from `power_animation`:
 - No game art in the script or the public repo. Art comes from a remote URL or imported files.
@@ -178,7 +179,7 @@ the replay tests on the real site are for.
 ### Later
 - Custom art for the extra armies, replacing the recolours.
 - AWBW-only units.
-- Pipe seams, and anything the coverage report still lists.
+- Anything the coverage report still lists.
 
 ## 5. Gaps between AW2 and AWBW
 
@@ -212,6 +213,8 @@ If a battle needs a unit, weapon or background we have no art for, no scene play
 5. What happens to a turn's autoplay in replays, where many attacks arrive quickly?
 
 **Follow-ups after the first release**
+0. **The 15 armies AW2 lacks look like Orange Star** (D17 in the engine): soldiers, HP strip, cities, HQ. Replace with recolours or custom art. The cartridge
+   recolours soldiers by swapping one palette, so that is a workable way; each army then also needs a choice of whose drawings to use.
 1. AWBW-only units: who draws them, and which AW2 units should their timing be based on?
 2. Custom army art: who draws it, and which armies come first?
 
@@ -261,6 +264,8 @@ If a battle needs a unit, weapon or background we have no art for, no scene play
 |---|---|
 | `0x02022690` | Unit table: 4 armies × 64 slots × 12 bytes: type, state, x, y, HP + ammo (halfword: HP bits 0–6 on a 1–100 scale, ammo bits 7–10), fuel. Bytes 7–11 unknown |
 | `0x0201F882` | Terrain map, 1 byte per tile, 30 per row on this map: type in bits 0–4, owner in bits 5–7. 1 = plain, 8 = HQ |
+| `0x0201E96A` | Which unit is on each tile, 30 per row: 64 × player + slot + 1. A copy at `0x0201E462` leaves out the unit being moved |
+| `0x020232C8` | Player records, 4 × 60 bytes: army at +0x12 (1 OS, 2 BM, 3 GE, 4 YC, 5 BH), CO at +0x15 (1-18; 19 and 20 are dialogue soldiers, 21 or 22 crashes). Both can be edited |
 | `0x030005DA`, `0x030005DE` | HP of the **left** and the **right** unit during the battle (they count down with the display) |
 
 Unit type numbers are in `UNITS` in `capture_battle.lua`. They were worked out from fuel and ammo, so fighter and bomber (16, 17) could
@@ -339,8 +344,8 @@ So the counterattack's start seems to depend on the *attacker's* weapon. With th
 - `tools/test_page.html`: our frame, the cartridge's and the difference side by side, with presets and a battle builder. Needs
   `python3 -m http.server 8123 --bind 127.0.0.1` in the project folder.
 
-**Known gaps in the renderer** (full list: D1-D15 at the top of `engine/battle-scene.js`)
-- Casualty and shooting orders for some soldier counts are marked `guess` in the code. A few more HP combinations would settle them.
+**Known gaps in the renderer** (full list: D1-D16 at the top of `engine/battle-scene.js`)
+- ☑ Casualty and shooting orders are measured now, except: who falls for left 4-3 and right 5-4, and firing order of small groups attacking from the right.
 - When an attacker falls, the cartridge shows only parts of the soldier for about five frames; we draw all of them. Not the sprites-per-scanline
   limit: the busiest line uses 288 of 954 cycles, and later sprites on the same rows draw correctly. Cause unknown.
 - Hits are sometimes drawn in front of a soldier instead of behind, or the reverse.
@@ -363,7 +368,77 @@ So the counterattack's start seems to depend on the *attacker's* weapon. With th
 - Checking the sources settled one guess: when a left group of 5 loses 4, the third soldier is the one left (`art_inf`). We had the fifth.
 - Unchanged otherwise: same frames as before, same match with the cartridge, 72 of 72 mock page checks. The example runs without AWBW.
 
+**From `phase2()`** (92 good recordings, 2026-12-30; it stopped at CO 21, which doesn't exist)
+- **The army number only sets the colour. The CO decides whose soldiers are drawn** (author's observation, confirmed): Andy leading a green army gives Orange Star's
+  soldiers in green. CO numbers by drawing: OS 1 2 4 15 (19 20), BM 3 5 16, GE 8 9 17, YC 6 7 18, BH 10-14. So the game itself recolours soldiers by palette, which is
+  just what the extra armies need. 
+  1 Andy, 2 Max, 3 Olaf, 4 Sami, 5 Grit, 6 Kanbei, 7 Sonja, 8 Eagle, 9 Drake, 10 Sturm, 11 Flak, 12 Lash, 13 Adder, 14 Hawke, 15 Hachi, 16 Colin, 17 Jess, 18 Sensei
+  (author). 19 and 20 are the Orange Star and Blue Moon soldiers from the dialogue. Nell is 0 (from a save state).
+- **Same column:** changing the army alone left the attacker on the left in all 11 tests, mirror matches included. So the side doesn't follow the army number. The CO's
+  nation doesn't decide either (`phase3()`). Perhaps the player's number does.
+- **Backgrounds** don't follow the army number either. City and HQ have one picture per nation; airport, port, and base have one for everybody; base and lab share one.
+  Cities have two pictures: see `phase3()` below.
+- **Plain, by adjacent tile** (diagonals and two tiles away don't count): city, HQ, base, airport, port or silo = skyline; mountain = mountains; road = road; sea or shoal = sea;
+  river, wood, bridge and lab = none. A road also has a skyline version. River, mountain, wood, bridge, shoal don't change beside a city. Which one wins: see `phase3()` below.
+- Swapping two units on the map (`from`): the attack still goes to the unit first targeted, but at its **new place**. It was then 2 or 3 tiles away and infantry can't
+  fire that far, so nobody took damage (`p2_swap_ge`, `p2_swap_yc`). The target is kept as a unit number (`0x020283E8`), and distance follows the units' positions.
+  So a target can be moved out to make an indirect attack possible (`to` in the edits; author's idea).
+
+**From `phase3()`** (75 recordings, 2026-12-30)
+- Scenery on a plain, when several apply: sea, then road, mountain, city. Where the tile is doesn't matter. Roads have the same four views.
+- When both units stand on a city, the right one (or the defender: not separated) gets the city's second picture.
+- Each nation's own infantry has its own drawings, but formation, timing, firing and casualty orders are identical. Only the rifle's position differs.
+- A lone attacker stands 12 px further forward than a lone defender.
+- A wood has a second picture (trigger found with `phase5()`: the unit on the left stands on a mountain).
+- Same-column battles: the attacker, always player 1 here, stayed on the left for every nation. To settle D1, a save state is needed where player 3 (Green Earth) attacks
+  player 1 (Orange Star) in the same column.
+
+**Engine with all of this (2026-12-30)**
+- `verify_scene.py`: 34 battles, all at 99.95 % of pixels or better. `verify_scenery.py` (new): background, HP strip, face and stars in 124 of 124 short recordings.
+- Mock page: 80 of 80.
+
+**Vehicles are not infantry with other pictures** (author's point; checked in the `p1_` captures)
+- One tank is five or more sprites. Hull and crew have separate palettes (banks 1 and 0, right 5 and 4), and the crew's drawing may follow the nation too.
+- They recoil, drive in with dust, flash white when hit (palettes 2-3 and 6-7), and explode with fire and smoke. Artillery brings a separate soldier; copters bob and have rotors.
+- So the hand-written rules used for infantry won't scale to 18 more units. Candidate: extract each unit's sprite movements from the captures as data
+  (a track per unit, weapon and role), keep one set of drawings per nation, and layer the incoming hits, which already works for infantry.
+- That only pays if movement is the same for every nation, as it is for infantry. `phase4()` answers that, and shows every unit's look for all five nations, how
+  the number of vehicles changes the formation, and every weapon once. Indirect attacks (artillery, rockets, missiles, battleship) are included by moving the target from (5,9) to (5,7), 3 tiles away.
+  Confirmed: all of them fire, and the first hit lands within a frame or two of the real one (`art_inf`).
+
+**From `phase4()`** (97 recordings, 2026-12-30). What is recorded and what isn't is in **`ANIMATIONS.md`**, generated by `tools/coverage.py`.
+- 46 recordings hold a whole battle: the last hit is by frame 310, the screen is black at 387. The 51 `look_` ones stop at 130, before the first shot, so they
+  show arrival and rest only. That left most nations' attacks unrecorded; `phase5()` records whole scenes only.
+- Every unit has its own drawing per nation. Black Hole's vehicles have no visible crew.
+- **Movement is the same for every nation** (artillery: identical positions and effects for all five. Tank: 1 px apart in 15 frames, and the muzzle flash sits elsewhere).
+  So the plan of one movement track per unit and weapon, plus one set of drawings per nation, holds.
+- **An attack doesn't depend on its target**: nine weapons against two targets each gave the same drawings. Except the aim: anti-air raise their guns at aircraft, infantry
+  fire upwards at a copter. Orange Star's copter doesn't: only its muzzle flash moves 2 px between a copter and infantry as target.
+- A counterattack uses the attack's drawings, later (tanks).
+- **A mech with its machine gun is drawn exactly like infantry**, in all five nations. The engine now draws mechs against soldiers (`p4_mech0_infantry0`).
+- Soldiers on a mountain stand in another formation (`p2_bg_03_04`). The engine doesn't do that yet (D18), because nothing was recorded there while firing.
+- Subs were on the surface in every recording. Submerged is bit 0x20 of the state byte (+1), read from save slot 6 (cursor on player 1's submerged sub).
+- Weather: save slots 7 (rain) and 8 (snow) hold slot 2's battle. The author sees only backgrounds change, no sprites or effects. `phase5()` records every background in both,
+  plus two whole battles per weather to compare with their clear-weather twins.
+- Pipe seams have no battle animation (author).
+
+**From `phase5()`** (297 recordings, 2026-12-30). `ANIMATIONS.md` has 1 open item left: the sides in one column (D1). The neotank's machine-gun
+  counterattack and five defending rockets or missiles are derived from other recordings.
+- **Soldiers' aim:** from a mountain down at lower ground; from lower ground up at a mountain or an aircraft; otherwise level. "Up" is the same drawing for both.
+  The gun moves 22 frames before the first shot; soldiers who never fire keep it level. A mech on a mountain keeps it level but gets the downward flash.
+- On a mountain the group stands elsewhere, and in different places attacking and defending. Firing and casualty orders are those of the plain.
+- Second pictures also exist for a mountain beside a mountain and a wood beside a mountain (always the right side).
+- **Weather:** only backgrounds change (author's observation, confirmed: sprites and their palettes are the same in the whole battles recorded in rain and snow).
+- **Submerged subs** show only the periscope and its wake; they flash pale when hit and vanish when destroyed. Same scene length and timing.
+- The engine has the weather, the mountains and the aiming for infantry and mechs (`verify_scene.py`, `verify_scenery.py`).
+
 **Next**
-1. Try it on real replays on the site.
-2. Batch-record all terrains, the other three AW2 armies' infantry, and the HP combinations marked `guess`.
-3. Recoloured palettes for the other 15 armies, then the next units.
+0. ☑ `phase4()` in `tools/capture_battle.lua`: 97 recordings, slot 2, in a leaner format (RAM only as far as needed).
+   ☑ `phase5()`: the gaps in `ANIMATIONS.md`, 297 recordings, slots 2, 7 and 8. The list is `tools/capture_jobs.lua`, made by `python3 tools/coverage.py --jobs`.
+   ☐ Then the engine for tank and artillery (fully recorded for group sizes), then the rest.
+1. ☑ Try it on the real site (author, 2026-12-30: works).
+2. ☐ Record `phase2()` in `tools/capture_battle.lua`: 97 recordings from save slots 2 and 4. All five armies attacking, defending and in a river; facing in
+   the same column (D1, D2); 17 HP pairs for the `guess` entries (D6); backgrounds with and without a city nearby (D11); CO faces. Weather is not covered.
+   ☑ recorded. ☑ `phase3()` too.
+   ☑ Added to `build_assets.py`, the engine and the checks. ☑ Nell's face.
+3. Vehicles, then air, then sea.

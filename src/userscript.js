@@ -68,6 +68,7 @@
     get colors() { return read(() => viewerColors) || {}; },
     get width() { return read(() => maxX); },
     get height() { return read(() => maxY); },
+    get weather() { const w = read(() => gameWeather.code); return w === "R" ? "rain" : ["S", "1", "2"].includes(w) ? "snow" : null; }, // codes from game.js
     get animsOn() { return read(() => areAnimationsOn()) !== false; },
     get eventBoxOpen() { return !!read(() => eventScreenDisplayed); },
   };
@@ -162,12 +163,12 @@
       sides[role] = {
         id: String(now.units_id), x, y, span, copy: { ...u }, look: span.cloneNode(true), dies: !(after > 0),
         unit: norm(u.units_name), army, bg, stars: Number(t.terrain_defense) || 0,
-        co: art.images[`hud/${army}_${co}`] ? co : "none",
+        co,
         hp: Math.ceil(hp) * 10, hpAfter: Math.min(Math.ceil(hp), Math.max(0, Math.ceil(after))) * 10, // AWBW shows whole HP only (D3)
       };
     }
     const { attacker: a, defender: d } = sides;
-    const battle = Scene.battle(a, d), why = Scene.problem(battle, art.images);
+    const battle = { ...Scene.battle(a, d), weather: P.weather }, why = Scene.problem(battle, art.images);
     return why ? { why } : { battle, units: [a, d] };
   }
   function wanted() { // null = yes
@@ -353,9 +354,9 @@
     sync();
     const files = panel.querySelector("input[type=file]");
     files.addEventListener("change", async () => {
-      const found = [...files.files].map((f) => [/((?:units|fx|bg|hud)\/[a-z0-9_]+)\.png$/i.exec(f.webkitRelativePath || ""), f]).filter(([m]) => m);
+      const found = [...files.files].map((f) => [/((?:units|fx|bg|hud|face)\/[a-z0-9_]+)\.png$/i.exec(f.webkitRelativePath || ""), f]).filter(([m]) => m);
       files.value = "";
-      if (!found.length) return updateStatus("No art found. Pick the folder that contains units, fx, bg and hud.");
+      if (!found.length) return updateStatus("No art found. Pick the folder that contains units, fx, bg, hud and face.");
       try { await idb("readwrite", (st) => { found.forEach(([m, f]) => st.put(f, m[1])); }); } catch (e) { return updateStatus("Import failed: " + e); }
       reloadArt();
     });

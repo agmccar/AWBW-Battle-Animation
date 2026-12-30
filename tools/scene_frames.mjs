@@ -1,5 +1,7 @@
 // Render battles with engine/battle-scene.js, without a browser. Used by verify_scene.py.
 // Usage: node tools/scene_frames.mjs battles.json outdir   (battles.json: { name: battle, ... })
+// Optional in a battle: map, rows of AWBW terrain names, and tile: [x, y] in each side: the engine picks the background.
+//                       only: [t, ...], to render just these frames.
 // Writes outdir/<name>.rgb: every frame, 240x160x3 bytes.
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
 import { inflateSync } from "node:zlib";
@@ -38,11 +40,12 @@ const art = {};
 
 const [file, out] = process.argv.slice(2);
 for (const [name, battle] of Object.entries(JSON.parse(readFileSync(file, "utf8")))) {
+  if (battle.map) for (const s of [battle.left, battle.right]) s.bg = Scene.background((x, y) => (battle.map[y] || [])[x], ...s.tile);
   const missing = Scene.needs(battle).filter((k) => !art[k]);
   if (missing.length) { console.error(`${name}: missing art ${missing}`); process.exitCode = 1; continue; }
-  const plan = Scene.plan(battle), buf = Buffer.alloc(Scene.FRAMES * 240 * 160 * 3);
-  for (let t = 0; t < Scene.FRAMES; t++) {
-    const px = Scene.draw(plan, art, t), base = t * 240 * 160 * 3;
+  const plan = Scene.plan(battle), frames = battle.only || [...Array(Scene.FRAMES).keys()], buf = Buffer.alloc(frames.length * 240 * 160 * 3);
+  for (const [n, t] of frames.entries()) {
+    const px = Scene.draw(plan, art, t), base = n * 240 * 160 * 3;
     for (let i = 0; i < 240 * 160; i++) { buf[base + i * 3] = px[i * 4]; buf[base + i * 3 + 1] = px[i * 4 + 1]; buf[base + i * 3 + 2] = px[i * 4 + 2]; }
   }
   writeFileSync(join(out, name + ".rgb"), buf);

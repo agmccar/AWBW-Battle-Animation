@@ -12,11 +12,12 @@
  *   BattleScene.draw(plan, art, t)           frame t as 240x160 RGBA pixels. t = 0 .. FRAMES - 1, at FPS frames per second
  *   BattleScene.play(ctx, plan, art, opts)   plays it on a canvas -> a function that stops it
  *
- *   battle = { left: side, right: side, attacker: "left" | "right", counter: true }    counter is optional, see D5
+ *   battle = { left: side, right: side, attacker: "left" | "right", counter: true, weather: "rain" | "snow" }
+ *            counter (D5) and weather (default: clear) are optional
  *   side   = { unit: "infantry", army: "os", co: "andy", bg: "plain", stars: 1, hp: 100, hpAfter: 63 }    HP out of 100
  *   art    = { "units/infantry_os": image, ... }    image = { width, height, data } (RGBA, like ImageData)
  *
- * So far: infantry against infantry.
+ * So far: infantry and mechs against each other. A mech uses its machine gun on soldiers, never the bazooka.
  *
  *
  * SOURCES
@@ -39,12 +40,23 @@
  *   [p1_inf_tank]      OS infantry, left   BM tank             100->51, 100->93
  *   [p1_tank_inf]      OS tank, left       BM infantry         100->96, 100->51
  *   [p1_bcopter_inf]   OS copter, left     BM infantry         100->91, 100->51
+ *   [p2_hp_A_D]        OS infantry, left   BM infantry         17 battles, HP before: A, D. On plains; two with HQs
+ *   [p3_nat_A_D]       infantry, left      infantry            armies 3 GE, 4 YC, 5 BH under a CO of their own nation; plains
+ *   [p3_natriver_A_D]  infantry, left      infantry            the same in a river, also 2 BM and 1 OS; [p2_river_1_2] for OS attacking
+ *   Short ones, for the scenery and the HP strip: [p2_bg] [p2_near] [p2_city] [p2_co] [p3_own] [p3_both] [p3_mix] [p3_road] [p3_enemy]
+ *   [p4_mech0_infantry0] OS mech, left    BM infantry         100->82, 100->36    plains; the mech looks and moves exactly like infantry
+ *   [p5_high]          infantry on a mountain, left, all five nations; also groups of 1 to 4, and mountain against mountain
+ *   [p5_at_high_infantry2] OS infantry on a plain, left; BM infantry on a mountain
+ *   [p5_infantry2_bcopter] [p5_infantry2_tcopter] [p5_river_air_infantry]  infantry firing at copters, from a plain and from a river
+ *   [p5_rain] [p5_snow] every background in rain and snow, and two whole battles each to compare with clear weather: no other difference
+ *   [p4_look_mech]     mechs of all five nations, resting: the same drawings as their infantry
  *   [art_inf]          OS artillery, right BM infantry         100->100, 100->19   indirect, no counterattack
  *
- * The first nine are the test set: tools/verify_scene.py compares every frame with the cartridge's screenshots. Eight match
- * on at least 99.96 % of pixels, [bm_inf_os_inf3] on 99.73 % (D10).
+ * The first nine, [p2_hp], [p3_nat], [p3_natriver], [p2_river_1_2], [p4_mech0_infantry0] and those on mountains are the test set: tools/verify_scene.py compares every frame
+ * with the cartridge's screenshots.
+ * tools/verify_scenery.py does the same for background, HP strip, face and stars in the short ones.
  * RAM addresses used: 0x030005DA and 0x030005DE, HP of the left and right unit while it counts down; 0x02022690, unit table
- * (map positions); 0x0201F882, terrain map. A capture shows t = 0 at its frame 51 to 53.
+ * (map positions); 0x0201F882, terrain map; 0x020232C8, player records (army +0x12, CO +0x15). A capture shows t = 0 at its frame 51 to 53.
  * "Author" below means the project's author, from knowledge of the games and of AWBW's map sprites.
  *
  *
@@ -53,7 +65,9 @@
  * Where this differs from the cartridge, or where the cartridge's rule isn't known and we chose one:
  *
  *   D1  Same column, both armies facing the same way (Orange Star v Green Earth, or a mirror match): the attacker goes on the
- *       left. Our choice; not captured.
+ *       left. In the captures [p2_side] [p3_side], Orange Star's player attacks from below under every army and CO we tried, and
+ *       always stays on the left. So the cartridge doesn't decide by army colour or by the CO's nation; perhaps by player number.
+ *       AWBW has no such fixed order, so we keep the author's facing rule, which gives the same result in the unedited battles.
  *   D2  Which way each army faces: only Orange Star and Blue Moon are captured. The other three AW2 armies are from the author. The
  *       15 armies AW2 doesn't have follow their AWBW map sprites (author's list).
  *   D3  HP: the cartridge counts from 100. AWBW reports 1 to 10, so callers pass tens (7 HP = 70) and the bar and countdown
@@ -61,19 +75,25 @@
  *   D4  Defence stars are whatever the caller passes. AWBW's are believed to equal AW2's.
  *   D5  A counterattack is drawn whenever the defender survives, unless battle.counter is false. Right for adjacent infantry; other
  *       units will need the caller to say.
- *   D6  Order of shooting, being shot at and falling: tables, not a rule. Entries marked "guess" are not in a capture.
+ *   D6  Order of shooting, being shot at and falling: tables, not a rule. The few cases not seen are named beside them.
  *   D7  A falling attacker is drawn whole. The cartridge shows only parts of it for about 5 frames; cause unknown (not the
  *       sprites-per-scanline limit: the busiest line uses 288 of 954 cycles).
  *   D8  A bullet hit is sometimes in front of a soldier where the cartridge has it behind, or the reverse.
  *   D9  HP countdown: a formula fitted to RAM. 1 off (of 100) in about 7 % of its frames.
- *   D10 The HP strip is one picture per army and CO, mirrored for the other side. The cartridge's corners differ slightly when Blue Moon
- *       is on the left.
- *   D11 "Plain with a skyline": used when one of the four adjacent tiles is a city or an HQ. That fits the captures; which other
- *       neighbours or terrains matter is not known.
- *   D12 Attacking out of a river: the soldiers' legs are hidden only while they stand. Their running pictures are not captured.
- *   D13 Armies whose rifle position isn't measured use Orange Star's.
+ *   D10 A CO we have no face for gets an empty white space.
+ *   D11 The order in which scenery wins was measured on plains; roads are assumed to follow it. A lab looks like a base, as captured. Pipes, com towers and other AWBW terrain: no picture.
+ *   D12 Second pictures (two cities, two mountains, a wood facing a mountain): the captures have the attacker on the left, so they may belong to
+ *       the defender rather than to the right. Two woods weren't seen. Two mountains in rain or snow weren't either: they use the first picture twice.
+ *   D13 (No longer used: rifle positions are measured for all five armies.)
  *   D14 The wipes from and to the map are left out: the scene starts and ends in black.
  *   D15 Fades can differ from the cartridge by rounding (up to 8 of 255 per channel).
+ *   D16 The cartridge draws the soldiers of the CO's nation in the army's colour: Andy leading Green Earth gets Orange Star soldiers in green.
+ *       AWBW's map sprites follow the army alone, so we draw each army's own soldiers whoever leads it.
+ *   D17 The 15 armies AW2 doesn't have look exactly like Orange Star, untinted: soldiers, HP strip, cities and HQ. A stand-in for the first
+ *       release; recoloured or custom art is a follow-up. Two such armies can only be told apart by their COs. Facing (D2) is still their own.
+ *   D18 On a mountain, groups of 1 to 4 stand in different places when attacking (seen on the left) and defending (seen on the right) [p5_high_hp].
+ *       It could depend on the side instead of the role; we go by the role.
+ *   D19 A mech firing down from a mountain: only Orange Star's was recorded, attacking. The flash's place is assumed to follow the gun in the other nations.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -108,16 +128,28 @@
     amberblossom: "ab", jadesun: "js", cobaltice: "ci", pinkcosmos: "pc", tealgalaxy: "tg", purplelightning: "pl", acidrain: "ar",
     whitenova: "wn", azureasteroid: "aa", noireclipse: "ne", silverclaw: "sc", umberwilds: "uw",
   };
+  // Whose art an army uses. AW2 has five armies; the other 15 borrow Orange Star's, colours included, until they have their own (D17).
+  const HAS_ART = new Set(["os", "bm", "ge", "yc", "bh"]);
+  const artOf = (army) => (HAS_ART.has(army) ? army : "os");
+
   // nameAt(x, y) returns AWBW's terrain name ("Plain", "Orange Star HQ"), or nothing off the map. null = a background we don't have.
-  // Backgrounds depend on terrain, on the nation for some (an HQ has one each: [inf_inf_hq]), and on nearby tiles for some: a
-  // plain shows a skyline beside a city or HQ [p1_plain] [bm_inf_os_inf2] and trees elsewhere [bm_inf_os_inf3] (D11).
+  // Cities and HQs have a picture per nation [p3_own] [p3_both]; other properties have one for everybody [p2_bg].
+  // Plains and roads show what is next to them. Only the four adjacent tiles count, the enemy's included, not diagonals or tiles
+  // two away [p2_near] [p2_city] [p3_enemy]. When several apply, the first in SCENERY wins, wherever each one is [p3_mix]. D11.
+  const SCENERY = [["sea", /^sea$|shoal|^reef$/], ["road", /road$/], ["mountain", /^mountain$/], ["city", /(city|hq|base|airport|port)$|silo/]];
+  const TERRAIN = [["wood", /^wood$/], ["river", /river$/], ["mountain", /^mountain$/], ["bridge", /bridge$/], ["shoal", /shoal/],
+    ["airport", /airport$/], ["port", /port$/], ["base", /(base|lab)$/], ["silo", /silo/]];
   function background(nameAt, x, y) {
     const at = (i, j) => String(nameAt(i, j) || "").toLowerCase().replace(/[^a-z]/g, ""), name = at(x, y);
-    if (name === "plain") return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => /(city|hq)$/.test(at(x + dx, y + dy))) ? "plain_city" : "plain";
-    if (name === "wood") return "wood";
-    if (/river$/.test(name)) return "river";
-    const nation = /hq$/.test(name) && ARMY_NAMES[name.slice(0, -2)];
-    return nation ? "hq_" + nation : null;
+    if (name === "plain" || /road$/.test(name)) {
+      const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => at(x + dx, y + dy)), base = name === "plain" ? "plain" : "road";
+      const view = SCENERY.find(([what, tiles]) => what !== base && near.some((n) => tiles.test(n)));
+      return view ? `${base}_${view[0]}` : base;
+    }
+    const other = TERRAIN.find(([, tiles]) => tiles.test(name));
+    if (other) return other[0];
+    const [, owner, kind] = /^(.*)(city|hq)$/.exec(name) || [], nation = owner === "neutral" ? owner : ARMY_NAMES[owner] && artOf(ARMY_NAMES[owner]);
+    return nation ? `${kind}_${nation}` : null;
   }
 
   // ---------------------------------------------------------------- the clock (frames), from [inf_inf_hq], confirmed by the test set
@@ -138,7 +170,8 @@
   const scroll = (t) => SCROLL_AT.filter((f) => t >= f).length;
 
   // Where each soldier stands (a defender on the left; an attacker ends 9 px further back).
-  // Read from OAM. 1: [p1_kill]; 2 and 3: [inf5_inf_hq]; 4: [bm_inf_os_inf5]; 5: all others.
+  // Read from OAM. 1: [p1_kill]; 2 and 3: [inf5_inf_hq]; 4: [bm_inf_os_inf5]; 5: [inf_inf_hq]; all confirmed by [p2_hp].
+  // One exception: a lone attacker stands 12 px further forward [p2_hp_10_10] [p2_hp_20_30].
   const FORMATION = {
     1: [[35, 81]],
     2: [[47, 74], [35, 101]],
@@ -146,24 +179,44 @@
     4: [[71, 74], [59, 101], [36, 58], [4, 110]],
     5: [[71, 74], [59, 101], [36, 58], [16, 80], [4, 110]],
   };
+  const LONE_ATTACKER = [[47, 81]];
+  // On a mountain [p5_high] [p5_high_hp]. The order fits the tables below, so firing and falling need no tables of their own. D18
+  const SLOPE = { a: [64, 67], b: [47, 78], c: [59, 55], d: [27, 94], e: [-3, 100] }, slope = (s) => [...s].map((k) => SLOPE[k]);
+  const ON_MOUNTAIN = {
+    attacking: { 1: slope("c"), 2: slope("ce"), 3: slope("ace"), 4: slope("adce"), 5: slope("abcde") },
+    defending: { 1: slope("d"), 2: slope("cd"), 3: slope("bcd"), 4: slope("dbce"), 5: slope("abcde") },
+  };
+  const formation = (s, attacking, n) => (s.bg === "mountain" ? ON_MOUNTAIN[attacking ? "attacking" : "defending"][n] : attacking && n === 1 ? LONE_ATTACKER : FORMATION[n]) || [];
+  // Where soldiers point their guns: down from a mountain at lower ground [p5_high_infantry2], up from lower ground at a mountain
+  // [p5_at_high_infantry2] or an aircraft [p5_infantry2_bcopter] [p5_river_air_infantry], otherwise level, also from a mountain at a
+  // mountain [p5_high_high] or an aircraft [p5_high_air_infantry].
+  const AIRCRAFT = new Set(["bcopter", "tcopter", "fighter", "bomber", "stealth", "blackbomb"]);
+  function aimOf(s, foe) {
+    const high = s.bg === "mountain", foeInAir = AIRCRAFT.has(foe.unit), foeHigh = foe.bg === "mountain" && !foeInAir;
+    return high ? (foeHigh || foeInAir ? "level" : "down") : foeHigh || foeInAir ? "up" : "level";
+  }
   // D6. Order in which soldiers run and shoot, by side and number of soldiers. Numbers are positions in FORMATION.
-  // left 5: [inf_inf_hq]; left 3: [inf5_inf_hq]; right 5: [bm_inf_os_inf1]. With one soldier there is only one order.
+  // left 5: [inf_inf_hq]; 3: [inf5_inf_hq]; 2: [p2_hp_30_40]; 4: [p2_hp_70_70]. right 5: [bm_inf_os_inf1]; 2: [p2_hp_30_40];
+  // 3: [p2_hp_10_50]; 4: [p2_hp_10_70]. Left 2-4 were seen attacking and right 2-4 defending only; we use them for both.
   const SHOOT = {
-    left: { 1: [0], 2: [0, 1], 3: [0, 2, 1], 4: [0, 1, 3, 2], 5: [0, 1, 4, 2, 3] },   // 2, 4: guess
-    right: { 1: [0], 2: [1, 0], 3: [2, 0, 1], 4: [1, 0, 2, 3], 5: [1, 0, 3, 2, 4] },  // 2, 3, 4: guess
+    left: { 1: [0], 2: [1, 0], 3: [0, 2, 1], 4: [0, 3, 2, 1], 5: [0, 1, 4, 2, 3] },
+    right: { 1: [0], 2: [1, 0], 3: [0, 2, 1], 4: [1, 0, 2, 3], 5: [1, 0, 3, 2, 4] },
   };
-  // Order in which they are shot at. left 5: [bm_inf_os_inf1]; right 5: [inf_inf_hq]; right 4: [bm_inf_os_inf5]; right 2: [inf5_inf_hq].
+  // Order in which they are shot at. left 5: [bm_inf_os_inf1]; right 5: [inf_inf_hq]; right 4: [bm_inf_os_inf5]; right 2: [inf5_inf_hq];
+  // the rest: [p2_hp].
   const TARGET = {
-    left: { 1: [0], 2: [0, 1], 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 1, 3, 2, 4] },   // 2, 4: guess; 3: only its first is seen [inf5_inf_hq]
-    right: { 1: [0], 2: [0, 1], 3: [0, 1, 2], 4: [1, 2, 3, 0], 5: [1, 0, 2, 4, 3] },  // 3: guess
+    left: { 1: [0], 2: [0, 1], 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 1, 3, 2, 4] },
+    right: { 1: [0], 2: [0, 1], 3: [0, 1, 2], 4: [1, 2, 3, 0], 5: [1, 0, 2, 4, 3] },
   };
-  // Who falls when a group of n loses k ("n-k"). Anything not listed is a guess: see planSide.
+  // Who falls when a group of n loses k ("n-k"). It is the same every time. Not seen: left 4-3, right 5-4 (see planSide).
   // The weapon doesn't seem to matter: right 5-2 is the same against infantry, a tank and a copter.
-  //   left   5-1 [inf_inf_hq] [bm_inf_os_inf1]   5-2 [p1_inf_tank]   5-3 [bm_inf_os_inf4]   5-4 [art_inf]
-  //   right  5-1 [inf_inf_hq] [bm_inf_os_inf1]   5-2 [p1_plain] [p1_tank_inf] [p1_bcopter_inf]   4-3 [bm_inf_os_inf5]   2-1 [inf5_inf_hq]
+  //   left   5-1 [inf_inf_hq] [bm_inf_os_inf1]   5-2 [p1_inf_tank] [p3_nat_3_4]   5-3 [bm_inf_os_inf4]   5-4 [art_inf]   4-1 [p2_hp_70_70]
+  //          4-2 [p2_hp_70_100]   3-1 [p2_hp_60_90]   3-2 [p2_hp_50_100]   2-1 [p2_hp_30_40]
+  //   right  5-1 [inf_inf_hq] [bm_inf_os_inf1]   5-2 [p1_plain] [p1_tank_inf] [p1_bcopter_inf]   5-3 [p2_hp_100_90] [p3_nat_4_5]
+  //          4-1 [p2_hp_30_70]   4-2 [p2_hp_70_70]   4-3 [bm_inf_os_inf5] [p2_hp_100_70]   3-1 [p2_hp_40_50]   3-2 [p2_hp_80_50]   2-1 [inf5_inf_hq]
   const FALL = {
-    left: { "5-1": [1], "5-2": [1, 3], "5-3": [0, 1, 3], "5-4": [0, 1, 3, 4] },
-    right: { "5-1": [0], "5-2": [0, 4], "4-3": [1, 2, 3], "2-1": [0] },
+    left: { "5-1": [1], "5-2": [1, 3], "5-3": [0, 1, 3], "5-4": [0, 1, 3, 4], "4-1": [1], "4-2": [0, 1], "3-1": [0], "3-2": [0, 2], "2-1": [1] },
+    right: { "5-1": [0], "5-2": [0, 4], "5-3": [0, 1, 4], "4-1": [3], "4-2": [1, 3], "4-3": [1, 2, 3], "3-1": [0], "3-2": [0, 1], "2-1": [0] },
   };
   // A falling soldier's path, one step per frame, then gone (D7)
   const KNOCK = [[-10, -10], [-20, -20], [-32, -30], [-40, -38], [-47, -47], [-47, -47]];
@@ -174,8 +227,25 @@
   const ATTACK_AT = 98, COUNTER_AT = 123, RUN_AT = 16;
   const HIT_BASE = [8, -4, 16, 8, -4];                     // by shooter
   const HIT_STEP = [[8, 0], [-4, 16], [4, 8], [16, 8]];    // by shot
-  // Muzzle flash, casing and speck relative to the soldier. OS [inf_inf_hq], BM [bm_inf_os_inf1]; others D13.
-  const MUZZLE = { os: { flash: [22, 8], casing: [-11, 8], speck: [8, 16] }, bm: { flash: [23, 2], casing: [-10, 2], speck: [9, 10] } };
+  // Muzzle flash, casing and speck relative to the soldier. OS [inf_inf_hq], BM [bm_inf_os_inf1], GE [p3_nat_3_4],
+  // YC [p3_nat_4_5], BH [p3_nat_5_3]. Everything else is the same for every nation.
+  const MUZZLE = { os: { flash: [22, 8], casing: [-11, 8], speck: [8, 16] }, bm: { flash: [23, 2], casing: [-10, 2], speck: [9, 10] },
+    ge: { flash: [22, 6], casing: [-11, 6], speck: [8, 14] }, yc: { flash: [29, 3], casing: [-4, 3], speck: [15, 11] }, bh: { flash: [22, 6], casing: [-11, 6], speck: [8, 14] } };
+  // The same when aiming up or down (cells of fx/mg_aim) [p5_high_infantry2] [p5_infantry2]. No speck there.
+  const MUZZLE_AIM = {
+    up: { os: { flash: [22, 6], casing: [-11, 6] }, bm: { flash: [21, 1], casing: [-12, 1] }, ge: { flash: [22, 4], casing: [-11, 4] },
+      yc: { flash: [29, 3], casing: [-4, 3] }, bh: { flash: [22, 4], casing: [-11, 4] } },
+    down: { os: { flash: [23, 10], casing: [-11, 10] }, bm: { flash: [23, 5], casing: [-11, 5] }, ge: { flash: [23, 8], casing: [-11, 8] },
+      yc: { flash: [30, 5], casing: [-4, 5] }, bh: { flash: [23, 8], casing: [-11, 8] } },
+  };
+  // A mech on a mountain keeps its gun level but still gets the flash of a downward shot, beside the level gun [p5_high_mech2_1]. D19
+  const muzzleOf = (s) => {
+    const nation = artOf(s.army), level = MUZZLE[nation];
+    if (s.aim === "level") return level;
+    return s.aim === "down" && s.unit === "mech" ? { flash: [level.casing[0] + 34, level.casing[1]], casing: level.casing } : MUZZLE_AIM[s.aim][nation];
+  };
+  const turnsGun = (unit, aim) => aim !== "level" && !(unit === "mech" && aim === "down");
+  const CASING_DOWN = [[4, 3, 3], [3, 2, 0], [4, 3, 3], [3, 2, 0]];
   const CASING = [[2, 0, 0], [3, 2, 0], [4, 3, 3], [3, 2, 0]]; // cell, dx, dy; the 12th step is [5, 2, 2]
 
   // How long the HP takes to count down, by damage (HP in RAM, all captures, 4 to 81 damage;
@@ -208,7 +278,7 @@
     const fireAt = {};
     if (shoots) order.forEach((f, k) => { fireAt[f] = (attacking ? ATTACK_AT : COUNTER_AT) + SHOOTER_EVERY * k; });
     const damage = s.hp - s.hpAfter;
-    return { ...s, name, attacking, n, spots: FORMATION[n] || [], falls, fireAt, damage, frames: countFrames(damage), countAt: incoming + 26, targets, foes };
+    return { ...s, name, attacking, n, aim: aimOf(s, foe), spots: formation(s, attacking, n), falls, fireAt, damage, frames: countFrames(damage), countAt: incoming + 26, targets, foes };
   }
 
   function plan(b) {
@@ -218,7 +288,16 @@
     const counter = def.hpAfter > 0 && b.counter !== false;
     const a = { ...att, shooters: figures(att.hp) }, d = { ...def, shooters: counter ? figures(def.hpAfter) : 0 };
     const pa = planSide(attL ? "left" : "right", a, true, d), pd = planSide(attL ? "right" : "left", d, false, a);
-    return { left: attL ? pa : pd, right: attL ? pd : pa };
+    const [bgL, bgR] = pictures(b);
+    return { left: { ...(attL ? pa : pd), picture: bgL }, right: { ...(attL ? pd : pa), picture: bgR } };
+  }
+  // Some backgrounds have a second picture, used on the right: city beside city, whoever owns them [p3_both], mountain beside mountain
+  // [p5_high_high], and wood beside mountain [p2_bg_03_04] [p5_rain] [p5_snow]. D12
+  // Rain and snow have their own pictures [p5_rain] [p5_snow]
+  function pictures(b) {
+    const left = String(b.left.bg), right = String(b.right.bg), weather = b.weather === "rain" || b.weather === "snow" ? `_${b.weather}` : "";
+    const second = (left.startsWith("city_") && right.startsWith("city_")) || (left === "mountain" && (right === "wood" || (right === "mountain" && !weather)));
+    return [left + weather, right + (second ? "_b" : "") + weather];
   }
 
   // HP on display at frame t (D9)
@@ -241,10 +320,15 @@
   }
 
   // Everything that moves on one side: [image, cell x, cell size, x, y, depth]; higher depth is nearer
-  // In a river the water hides the legs: separate drawings [bm_inf_os_inf4] (D12)
-  const unitSheet = (s) => `units/${s.unit}_${s.army}${s.bg === "river" ? "_river" : ""}`;
+  // In a river the water hides the legs: separate drawings [bm_inf_os_inf4] [p3_natriver]
+  // A mech with its machine gun is drawn as infantry [p4_mech0_infantry0] [p4_look_mech]
+  const SOLDIERS = new Set(["infantry", "mech"]);
+  const unitSheet = (s) => `units/infantry_${artOf(s.army)}${s.bg === "river" ? "_river" : ""}`;
+  // Aiming up or down has a sheet of its own with two cells, aim and fire. Soldiers raise or lower the gun 22 frames before they first
+  // fire and keep it there; those who don't fire never do.
+  const aimSheet = (s) => `${unitSheet(s)}_${s.aim}`;
   function sprites(s, t) {
-    const out = [], sheet = unitSheet(s), muzzle = MUZZLE[s.army] || MUZZLE.os;
+    const level = s.aim === "level", turned = turnsGun(s.unit, s.aim), out = [], sheet = unitSheet(s), muzzle = muzzleOf(s);
     const dx = s.attacking ? -9 - enter(t) : 0;
     const order = (SHOOT[s.name][s.n] || []);
     if (t < 1) return out;
@@ -252,15 +336,18 @@
       const fell = s.falls[f] !== undefined && t >= s.falls[f] ? t - s.falls[f] : -1;
       if (fell >= KNOCK.length) return;
       const [kx, ky] = fell >= 0 ? KNOCK[fell] : [0, 0], x = x0 + dx, y = y0;
-      out.push([sheet, pose(s, f, order.indexOf(f), t) * 32, 32, x + kx, y + ky, y0]);
       const at = s.fireAt[f];
+      out.push([turned && t >= at - 22 ? aimSheet(s) : sheet, pose(s, f, order.indexOf(f), t) * 32, 32, x + kx, y + ky, y0]);
       if (at === undefined) return;
-      if (t >= at - 22 && t < at) out.push(["fx/mg", 160, 8, x + muzzle.speck[0], y + muzzle.speck[1], y0 + 8]);
+      if (level && t >= at - 22 && t < at) out.push(["fx/mg", 160, 8, x + muzzle.speck[0], y + muzzle.speck[1], y0 + 8]);
       const u = t - at;
       if (u < 0 || u >= SHOTS * SHOT_EVERY) return;
       const shot = Math.floor(u / SHOT_EVERY);
-      if (u % SHOT_EVERY < 4) out.push(["fx/mg", (shot % 2) * 16, 16, x + muzzle.flash[0] + (shot % 2), y + muzzle.flash[1], y0 + 1]);
-      const step = Math.floor(u / 4), [cell, cx, cy] = step === 11 ? [5, 2, 2] : CASING[step % 4];
+      if (u % SHOT_EVERY < 4) {
+        if (level) out.push(["fx/mg", (shot % 2) * 16, 16, x + muzzle.flash[0] + (shot % 2), y + muzzle.flash[1], y0 + 1]);
+        else out.push(["fx/mg_aim", ((s.aim === "down" ? 2 : 0) + (shot % 2)) * 16, 16, x + muzzle.flash[0] + (s.aim === "up" ? shot % 2 : 0), y + muzzle.flash[1], y0 + 1]);
+      }
+      const step = Math.floor(u / 4), [cell, cx, cy] = step === 11 ? [5, 2, 2] : (s.aim === "down" ? CASING_DOWN : CASING)[step % 4];
       out.push(["fx/mg", cell * 16, 16, x + muzzle.casing[0] + cx, y + muzzle.casing[1] + cy, y0 + 2]);
     });
     // Hits: each enemy shooter keeps aiming at the same spot, whether or not anyone is still standing there (D8 for the depth)
@@ -299,8 +386,9 @@
     const off = slide(t);
     if (off >= 119) return;
     const hp = hpAt(s, t - 1), right = s.name === "right", dir = right ? off : -off;
-    const strip = art[`hud/${s.army}_${s.co}`];
+    const strip = art[`hud/strip_${artOf(s.army)}_${right ? "R" : "L"}`], face = art[`face/${s.co}`];
     if (strip) blit(px, s.name, strip, 0, 0, strip.width, strip.height, -off, 0);
+    if (face) blit(px, s.name, face, 0, 0, face.width, face.height, -off, 8); // D10
     const bar = art["hud/bar_empty"], gone = 50 - Math.floor(hp / 2);
     if (bar && gone > 0) blit(px, s.name, bar, 0, 0, gone, bar.height, 53 - off, 9);
     const L = right ? "R" : "L";
@@ -315,7 +403,7 @@
     const evy = fade(t);
     if (evy >= 16) return px;
     for (const s of [p.left, p.right]) {
-      blit(px, s.name, art[`bg/${s.bg}`], 0, 0, 128, H, s.attacking ? -scroll(t) : 0, 0);
+      blit(px, s.name, art[`bg/${s.picture}`], 0, 0, 128, H, s.attacking ? -scroll(t) : 0, 0);
       for (const [img, sx, size, x, y] of sprites(s, t)) blit(px, s.name, art[img], sx, 0, size, size, x, y);
       drawStrip(px, s, art, t);
     }
@@ -323,17 +411,24 @@
     return px;
   }
 
-  // The art a battle needs, so a caller can tell whether it can be shown
+  // The art a battle uses. Everything but the faces is required.
   function needs(b) {
     const out = new Set(["fx/mg", "hud/bar_empty", "hud/digits", "hud/stars_L", "hud/stars_R"]);
-    for (const s of [b.left, b.right]) { out.add(unitSheet(s)); out.add(`bg/${s.bg}`); out.add(`hud/${s.army}_${s.co}`); }
+    const bgs = pictures(b);
+    [b.left, b.right].forEach((s, i) => {
+      const aim = aimOf(s, i ? b.left : b.right);
+      if (turnsGun(s.unit, aim)) out.add(`${unitSheet(s)}_${aim}`);
+      if (aim !== "level") out.add("fx/mg_aim");
+      out.add(unitSheet(s)); out.add(`bg/${bgs[i]}`); out.add(`hud/strip_${artOf(s.army)}_${"LR"[i]}`);
+      if (s.co && s.co !== "none") out.add(`face/${s.co}`);
+    });
     return [...out];
   }
 
   // Why this battle can't be shown (text for a log or a settings panel), or null if it can
   function problem(b, art) {
-    for (const s of [b.left, b.right]) if (s.unit !== "infantry") return `no scene for ${s.unit} yet`;
-    const missing = needs(b).filter((k) => !art[k]);
+    for (const s of [b.left, b.right]) if (!SOLDIERS.has(s.unit)) return `no scene for ${s.unit} yet`;
+    const missing = needs(b).filter((k) => !art[k] && !k.startsWith("face/"));
     return missing.length ? "missing art: " + missing.join(", ") : null;
   }
 

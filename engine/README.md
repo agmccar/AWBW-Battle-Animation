@@ -3,7 +3,7 @@
 Redraws Advance Wars 2 (GBA) battle scenes, frame by frame, from rules measured on the cartridge. One plain JavaScript file with no
 dependencies and no game art. The AWBW userscript in this repo is one user of it; a replay viewer could be another.
 
-Infantry against infantry only, so far.
+Infantry and mechs against each other only, so far. `../ANIMATIONS.md` lists every battle animation and which are recorded.
 
 **Where the numbers come from, and where we deviate from the cartridge,** is written at the top of `battle-scene.js`, so it stays with the
 file when you copy it. Comments in the code cite a capture as `[inf_inf_hq]` and a deviation as `D1`.
@@ -28,23 +28,29 @@ else BattleScene.play(canvas.getContext("2d"), BattleScene.plan(battle), art, { 
 ```
 
 - `play()` returns a function that stops it. For your own clock, call `draw(plan, art, t)`: any frame, in any order, with no state kept.
-- For a CO without a picture, pass `co: "none"` to get a blank strip.
+- A CO without a picture gets a blank strip; the scene still plays.
 - What to hide on the map while the scene runs is up to you. `../src/userscript.js` shows one way.
 - `example.html` is a complete small player. Serve the project folder (`python3 -m http.server 8123 --bind 127.0.0.1`) and open
   <http://127.0.0.1:8123/engine/example.html>.
 
 ## Art
 
+Only the five AW2 armies (`os bm ge yc bh`) need art. The others are drawn as `os` for now (D17).
+
 `art` maps a name to RGBA pixels (`{ width, height, data }`, e.g. an `ImageData`). `needs(battle)` lists what one battle uses.
 You supply the pictures. Everything is drawn as it looks on the **left**; the engine mirrors it, except the numbers and stars.
 
 | Name | Size | What |
 |---|---|---|
-| `units/infantry_<army>` | 9 cells of 32×32 | aim, fire, run 1-6, ready |
+| `units/infantry_<army>` | 9 cells of 32×32 | aim, fire, run 1-6, ready. Also used for a mech with its machine gun |
 | `units/infantry_<army>_river` | same | the same, with the legs under water |
+| `units/infantry_<army>_up`, `_down`, `_river_up` | 2 cells of 32×32 | aim, fire, with the gun pointing up or down |
+| `fx/mg_aim` | 4 cells of 16×16 | muzzle flash a b aiming up, a b aiming down |
+| `bg/<name>_rain`, `bg/<name>_snow` | 128×160 | every background in weather |
 | `fx/mg` | 11 cells of 16×16 | flash a b, casing a b c end, hit 1a 1b 2a 2b, speck (8×8) |
-| `bg/<name>` | 128×160 | `plain`, `plain_city`, `wood`, `river`, `hq_<army>` |
-| `hud/<army>_<co>` | 120×30 | HP strip with a full bar |
+| `bg/<name>` | 128×160 | `plain`, `road`, each also with `_sea`, `_mountain`, `_city` (and `plain_road`); `wood`, `river`, `mountain`, `bridge`, `shoal`, `airport`, `port`, `base`, `silo`; `hq_<army>`; `city_<army>` and `city_neutral`, each also with `_b` (both units on a city) |
+| `hud/strip_<army>_L`, `_R` | 120×30 | HP strip with a full bar, for each side, both drawn as on the left |
+| `face/<co>` | 48×16 | the CO's eyes; optional |
 | `hud/bar_empty` | the bar | the bar when empty |
 | `hud/digits` | 11 cells of 56×24 | numbers 0-10 |
 | `hud/stars_L`, `hud/stars_R` | 5 cells of 52×18 | "DEF" with 0-4 stars, for each side |

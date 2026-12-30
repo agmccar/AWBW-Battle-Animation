@@ -43,6 +43,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), S = BattleScene;
 const OS = { unit: "infantry", army: "os", co: "andy" }, BM = { unit: "infantry", army: "bm", co: "olaf" };
+const ARMIES = { os: OS, bm: BM, ge: { unit: "infantry", army: "ge", co: "eagle" }, yc: { unit: "infantry", army: "yc", co: "kanbei" }, bh: { unit: "infantry", army: "bh", co: "hawke" } };
 const side = (who, bg, stars, hp, hpAfter) => ({ ...who, bg, stars, hp, hpAfter });
 // t0: the capture frame at which the scene starts (tools/verify_scene.py prints it)
 const PRESETS = {
@@ -54,7 +55,8 @@ const PRESETS = {
   bm_inf_os_inf3: { label: "BM attacks from the left, wood", t0: 52, attacker: "left", left: side(BM, "plain", 1, 100, 67), right: side(OS, "wood", 2, 100, 51) },
   bm_inf_os_inf4: { label: "Defender in a river", t0: 51, attacker: "right", left: side(OS, "river", 0, 100, 39), right: side(BM, "plain", 1, 100, 79) },
 };
-const BGS = ["plain", "plain_city", "wood", "river", "hq_os", "hq_bm"], STARS = { plain: 1, plain_city: 1, wood: 2, river: 0, hq_os: 4, hq_bm: 4 };
+const STARS = { plain: 1, plain_city: 1, plain_mountain: 1, plain_road: 1, plain_sea: 1, wood: 2, mountain: 4, river: 0, road: 0, road_city: 0, road_mountain: 0, road_sea: 0, bridge: 0, shoal: 0,
+  airport: 3, port: 3, base: 3, silo: 3, city_neutral: 3, city_os: 3, city_bm: 3, city_ge: 3, city_yc: 3, city_bh: 3, hq_os: 4, hq_bm: 4, hq_ge: 4, hq_yc: 4, hq_bh: 4 }, BGS = Object.keys(STARS);
 
 const art = {}, shots = new Map(), ctx = {};
 for (const id of ["ours", "cart", "diff"]) {
@@ -114,7 +116,7 @@ function play() {
 for (const [name, p] of Object.entries(PRESETS)) { const b = document.createElement("button"); b.textContent = p.label; b.dataset.name = name; b.onclick = () => setBattle(p, name); $("presets").append(b); }
 const options = (l) => l.map((v) => `<option>${v}</option>`).join("");
 $("builder").innerHTML = ["left", "right"].map((s) => `<fieldset><legend>${s === "left" ? "Left" : "Right"}</legend>
-  <label for="${s}-army">Army</label><select id="${s}-army">${options(["os", "bm"])}</select>
+  <label for="${s}-army">Army</label><select id="${s}-army">${options(Object.keys(ARMIES))}</select>
   <label for="${s}-bg">Terrain</label><select id="${s}-bg">${options(BGS)}</select>
   <label for="${s}-hp">HP before (1-100)</label><input type="number" id="${s}-hp" min="1" max="100">
   <label for="${s}-hpAfter">HP after (0-100)</label><input type="number" id="${s}-hpAfter" min="0" max="100"></fieldset>`).join("")
@@ -122,7 +124,7 @@ $("builder").innerHTML = ["left", "right"].map((s) => `<fieldset><legend>${s ===
 $("fight").onclick = async () => {
   const get = (s) => {
     const hp = Math.min(100, Math.max(1, Number($(`${s}-hp`).value) || 100)), after = Math.min(hp, Math.max(0, Number($(`${s}-hpAfter`).value) || 0)), bg = $(`${s}-bg`).value;
-    return side($(`${s}-army`).value === "os" ? OS : BM, bg, STARS[bg], hp, after);
+    return side(ARMIES[$(`${s}-army`).value], bg, STARS[bg], hp, after);
   };
   if (await setBattle({ attacker: $("attacker").value, left: get("left"), right: get("right") })) play();
 };

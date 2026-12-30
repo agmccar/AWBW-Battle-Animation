@@ -37,7 +37,7 @@
 const q = new URLSearchParams(location.search);
 let [maxX, maxY] = (q.get("map") || "20x15").split("x").map(Number);
 let gameAnims = q.get("anims") !== "0", viewerColors = null;
-let playersInfo = { 1: { co_name: "Andy", countries_code: "os" }, 2: { co_name: "Olaf", countries_code: "bm" }, 3: { co_name: "Max", countries_code: "os" } };
+let playersInfo = { 1: { co_name: "Andy", countries_code: "os" }, 2: { co_name: "Olaf", countries_code: "bm" }, 3: { co_name: "Max", countries_code: "os" }, 4: { co_name: "Von Bolt", countries_code: "rf" } };
 let unitsInfo = {}, terrainInfo = {}, buildingsInfo = {};
 const map = document.getElementById("gamemap"), targetIcon = document.querySelector(".target-icon"), explosionIcon = document.querySelector(".destroy-icon");
 const eventScreen = document.querySelector(".event-screen"), explosions = [];
@@ -102,7 +102,9 @@ document.querySelector(".replay-backward-action").onclick = actionBackward;
 document.querySelector(".replay-forward").onclick = turnForward;
 
 // ---- cases
-function board(units, terrain = []) {
+let gameWeather = { code: "C", name: "Clear" };
+function board(units, terrain = [], weather = "C") {
+  gameWeather = { code: weather };
   closeEventScreen(); terrainInfo = {}; buildingsInfo = {}; unitsInfo = {}; replayQueue = []; replayDone = []; explosions.length = 0; viewerColors = null;
   for (let x = 0; x < maxX; x++) for (let y = 0; y < maxY; y++) setTerrain(x, y, "Plain", 1);
   terrain.forEach((t) => setTerrain(...t));
@@ -131,9 +133,17 @@ const CASES = {
   hidden_unit: { units: two, act: [{ ...fire(0, 8, 1, 7), defender: "?" }], scene: null },
   hidden_hp: { units: [[1, 1, 1, 10], [2, 2, 1, "?"]], act: [fire(0, 8, 1, "?")], scene: null },
   unit_without_art: { units: [[1, 1, 1, 10], [2, 2, 1, 10, "Megatank"]], act: [fire(0, 8, 1, 9)], scene: null },
-  terrain_without_art: { units: two, terrain: [[2, 1, "HRoad", 0]], act: [fire(0, 8, 1, 7)], scene: null },
+  terrain_without_art: { units: two, terrain: [[2, 1, "HPipe Seam", 0]], act: [fire(0, 8, 1, 7)], scene: null },
+  two_cities: { units: two, terrain: [[1, 1, "Neutral City", 3], [2, 1, "Black Hole City", 3]], act: [fire(0, 8, 1, 7)], scene: "left" },
+  mech: { units: [[1, 1, 1, 10, "Mech"], [2, 2, 1, 10]], act: [fire(0, 9, 1, 4)], scene: "left" },
+  rain: { units: two, terrain: [[1, 1, "Neutral City", 3], [2, 1, "Blue Moon City", 3]], weather: "R", picks: "rain", act: [fire(0, 8, 1, 7)], scene: "left" },
+  snow: { units: two, terrain: [[1, 1, "Mountain", 4], [2, 1, "Wood", 2]], weather: "S", picks: "snow", act: [fire(0, 8, 1, 7)], scene: "left" },
+  snow_two_mountains: { units: two, terrain: [[1, 1, "Mountain", 4], [2, 1, "Mountain", 4]], weather: "1", picks: "snow", act: [fire(0, 8, 1, 7)], scene: "left" },
+  mountain: { units: [[1, 1, 1, 10, "Mech"], [2, 2, 1, 10]], terrain: [[1, 1, "Mountain", 4]], act: [fire(0, 8, 1, 7)], scene: "left" },
+  borrowed_army: { units: [[4, 1, 1, 10], [2, 2, 1, 10]], terrain: [[1, 1, "Red Fire City", 3], [2, 1, "Teal Galaxy HQ", 4]], act: [fire(0, 8, 1, 7)], scene: "left" },
+  road_by_the_sea: { units: two, terrain: [[1, 1, "HRoad", 0], [1, 0, "Sea", 0], [2, 1, "VShoal", 0]], act: [fire(0, 8, 1, 7)], scene: "left" },
 };
-function setup(c) { board(c.units, c.terrain); }
+function setup(c) { board(c.units, c.terrain, c.weather); }
 const look = () => JSON.stringify({ units: Object.values(unitsInfo).map((u) => [u.units_id, u.units_x, u.units_y, u.units_hit_points]),
   spans: [...document.querySelectorAll(".game-unit")].map((s) => [s.dataset.unitId, s.style.left, s.style.top, s.children[0].src, s.children[1].style.display, s.children[1].style.display === "none" ? "" : s.children[1].src, getComputedStyle(s).visibility]).sort() });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -157,12 +167,13 @@ async function runGroup(group) {
   const clean = () => !document.querySelector(".ba-scene, .ba-ghost, .ba-held") && !document.documentElement.classList.contains("ba-holding");
   const plain = async (c, acts) => { const w = S.when; S.when = "off"; setup(c); for (const a of acts || c.act) handleResponse(a); await frame(); await wait(1100); const l = look(); S.when = w; return l; };
   await B.ready(); S.when = "always"; S.speed = 2;
-  const realPlay = BattleScene.plan; let sides = []; BattleScene.plan = (b) => { sides.push(b.attacker); return realPlay(b); };
+  const realPlay = BattleScene.plan; let sides = [], weather; BattleScene.plan = (b) => { sides.push(b.attacker); weather = b.weather; return realPlay(b); };
   if (group < GROUPS - 1) for (const [name, c] of Object.entries(CASES).filter((_, i) => i % (GROUPS - 1) === group)) {
     const expected = await plain(c);
     setup(c); const before = hpShown(); sides = [];
     c.act.forEach((a) => handleResponse(a)); await wait(200);
     ok(name + ": scene or not", (sides[0] || null) === c.scene, `${sides[0]} ${B.status().last}`);
+    if (c.picks) ok(name + ": weather", weather === c.picks, weather);
     if (c.scene) {
       await wait(1300); ok(name + ": result held after AWBW's own delay", hpShown() === before && B.status().playing);
       if (c.box) ok(name + ": event box held", getComputedStyle(eventScreen).visibility === "hidden" && eventScreenDisplayed);
