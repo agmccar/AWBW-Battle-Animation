@@ -101,10 +101,51 @@ Art is stored as indexed sprites plus palettes where possible, so one drawing se
 - Extract Infantry, the HQ backgrounds, the machine gun effect and the HP strip.
 - Write the renderer: a function that draws frame *n* of a described battle. It can be compared with the capture frame by frame.
 - Userscript: hook, before-and-after snapshot, box and full-board display, held results, skip, replay stepping.
-- Test on a mock page, then on real replays, before any live game.
+- Test on the mock page (below), then on real replays, before any live game.
 
 **Done when:** the captured battle matches the cartridge on the test page, and Infantry battles play in an AWBW replay.
 Any battle we lack art for falls through to AWBW's normal behaviour.
+
+#### The mock page (`tools/test_page.html`)
+A local HTML file that imitates just enough of an AWBW game page to run the **real, unmodified userscript**. No login, no
+server, no real game at risk. It starts from `power_animation`'s mock page, which already has the board, toolbar, replay
+controls, event box, fog and headless screenshots. It has three parts.
+
+**1. A fake game board**
+- `#gamemap` with a few units per side, terrain, HP numbers, and AWBW's globals (`unitsInfo`, `playersInfo`, `handleResponse`, ...).
+- A stand-in `resolveAttack`, copied in behaviour from the front-end code: it changes HP and ammo at once, shows the target
+  icon, and removes dead units with an explosion. This is what the userscript must hold back.
+- `Fire` payloads shaped like those in real replays, including the attacker's move before the shot.
+
+**2. A battle builder**
+- For each side: unit, army, CO, terrain, HP before and after, ammo. Plus: which side attacks, and whether there is a counterattack.
+- **Attack** sends the battle through the normal hook, as AWBW would. The settings (box or full board, speed, when to play)
+  are changed through the userscript's own panel.
+- Preset buttons for the cases that matter:
+
+| Preset | Checks |
+|---|---|
+| The captured battle: 10 v 10 HP, ends 8 v 7 | Matches the cartridge |
+| Defender dies; attacker dies to the counterattack | Death, and the explosion held until the end |
+| No counterattack | One-sided timing |
+| Attacker moves, then fires | Scene starts after the move |
+| One side hidden by fog | No scene, nothing revealed |
+| Unit or art missing (e.g. Megatank) | Falls through to AWBW's behaviour |
+| Two attacks in quick succession; a power, then an attack | First scene ends early, results released |
+| Replay: step forward, step back, autoplay | Scene cancelled cleanly, board correct |
+| Small and large boards (10×10, 40×40) | Box is centred and fits |
+
+**3. A frame inspector**
+- Pause, step one frame, and a slider over the whole scene.
+- Our frame beside the cartridge's, with a third view that highlights differing pixels and a count of them.
+  The cartridge frames come from a local capture, so this part needs the uncommitted `captures/` folder.
+
+Every state is also reachable by URL (for example `?preset=captured&f=120`), so the headless browser script can run all presets,
+save screenshots and report failures. After each preset it checks that the board shows the same HP and units as
+it would with the userscript off.
+
+What it can't prove: that our copy of AWBW's behaviour is right, or how we get on with other userscripts. That is what
+the replay tests on the real site are for.
 
 ### Phase 3: scale up
 - Batch captures by Lua, and a build step that turns them into sheets plus a manifest.
@@ -173,7 +214,25 @@ If a battle needs a unit, weapon or background we have no art for, no scene play
 | The two userscripts clash | Test together: hook order, held HP, a power followed at once by an attack |
 | Custom art takes long | It never blocks release: recolours stand in for armies, and battles with AWBW-only units are skipped |
 
-## 8. Next step
+## 8. Status and next step
 
-Phase 0: adapt the two capture tools, then record this same Infantry battle through Lua from a save state just before **Fire**.
-Needed from the author: that save state's slot number.
+**Phase 0, 2026-12-30:**
+- ☑ `tools/capture_battle.lua`: `battle("name", slot)` loads the state, presses A, records 480 frames and stops. Works in mGBA:
+  the automatic A press registered on the first real run.
+- ☑ `tools/compose.py`: rebuilds whole frames, backgrounds included. On `power_animation`'s two captures with BG data it matches mGBA's
+  screenshots on every sampled frame except two stretches: the dialogue scene and the SCOP fire. It uses each frame's final registers
+  only, so effects that change registers between scanlines are not modelled yet.
+- ☑ Copied from `power_animation` and adapted: `capture_sound.lua`, `render_sfx.py` (no battle sound addresses yet),
+  `bidi_shot.mjs`, `LICENSE`. Its `test_page.html` and the reusable userscript parts (hook, art loading, settings panel, box
+  handling, replay stepping) get copied in Phase 2, when there is something to run them with.
+- ☑ Recorded `captures/inf_inf_hq` (480 frames, 47 MB) and rebuilt it from its layers. **Phase 0 is done.**
+
+**What the first capture shows:**
+- On average 99.97 % of pixels match the screenshots within 8/255. Fades to and from black differ only by rounding. A few frames
+  around 179–244 are off by up to 0.3 %: in frame 222, a small patch beside one attacker. Cause not yet known.
+- The battle does **not** change registers through HBlank DMA, so whole-frame decoding is enough for it.
+- The scene is cleanly layered: BG2 = left background, BG3 = right background, BG1 = HP strips and digits, OBJ = soldiers and
+  muzzle flashes. WIN0 and WIN1 clip the two halves at x = 0–119 and 121–239, with a black line between.
+- The backgrounds are complete pictures with nothing drawn on them, so they can be exported directly.
+
+**Next: Phase 1.** Group the sprites into figures and effects with their timing, then find the unit, HP and terrain fields in RAM.

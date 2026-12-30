@@ -1,0 +1,14 @@
+# --- Nintendo-derived material: never commit ---
+assets/
+captures/
+reference/
+/*.png
+*.gba
+*.sav
+*.ss[0-9]
+
+# --- Tool output and caches ---
+ffprof/
+out/
+__pycache__/
+*.pyc
