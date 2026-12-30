@@ -3,7 +3,7 @@
 A userscript that plays Advance Wars 2 (GBA) battle scenes on AWBW when one unit attacks another, reproduced as
 faithfully as we can. Sister project of `../power_animation`, whose capture method and userscript structure it reuses.
 
-Status: planning (2026-12-30). Nothing is built yet. This is the broad outline; details get added as each phase teaches us something.
+Status (2026-12-30): Phase 2. Infantry battles play on a mock AWBW page; not yet tried on the real site. Details are in §8.
 
 ## 1. Decisions
 
@@ -13,6 +13,7 @@ Status: planning (2026-12-30). Nothing is built yet. This is the broad outline; 
 | When it plays | Default: everywhere **except live games**. Other choices: always, replays only, off |
 | First milestone | **Infantry vs Infantry**, OS vs BM, HQ terrain, end to end |
 | Packaging | **Separate userscript and repo.** Copy proven code from `power_animation`; the two must coexist |
+| Engine | **Separate from the userscript.** `engine/` stands alone so other developers can review and adapt it (e.g. for AWBW's standalone replay viewer); the userscript only copies it in. See §3 |
 | Armies not in AW2 | **Palette recolour** of an AW2 army for the first release; **custom art** replaces it later |
 | Units not in AW2 | **Skipped** for now: no scene plays. Open follow-up, see §5 |
 | Defence stars | Show **AWBW's** values. Believed to equal AW2's; record any differences in §5 |
@@ -79,6 +80,15 @@ not every pairing. **Phase 1 must test this**, because the size of the whole pro
 
 Art is stored as indexed sprites plus palettes where possible, so one drawing serves several armies.
 
+### The engine is its own thing
+`engine/battle-scene.js` is one plain JavaScript file with no dependencies; `engine/README.md` documents it and `engine/example.html` is a small player
+without AWBW. Rules to keep:
+- **Engine:** everything about how a scene looks, including which side a unit goes on and which background a tile gets. Nothing about any web page.
+- **Userscript:** AWBW's page, held results, settings, art import. Nothing about how a scene looks.
+- `tools/build_userscript.py` copies the engine in unchanged. Never edit the copy.
+- **Every measured number cites its capture** (`[inf_inf_hq]`). **Every guess, choice or difference from the cartridge gets a `D` number** in the list at the
+  top of the file. The list lives in the file so that it travels with copies. This applies to each unit, weapon and terrain added later.
+
 ## 4. Phases
 
 ### Phase 0: tools
@@ -106,7 +116,9 @@ Art is stored as indexed sprites plus palettes where possible, so one drawing se
 **Done when:** the captured battle matches the cartridge on the test page, and Infantry battles play in an AWBW replay.
 Any battle we lack art for falls through to AWBW's normal behaviour.
 
-#### The mock page (`tools/test_page.html`)
+#### The mock page
+Built as two pages: `tools/mock_game.html` (parts 1 and 2: board, attacks, automatic tests) and `tools/test_page.html` (part 3: frame inspector).
+
 A local HTML file that imitates just enough of an AWBW game page to run the **real, unmodified userscript**. No login, no
 server, no real game at risk. It starts from `power_animation`'s mock page, which already has the board, toolbar, replay
 controls, event box, fog and headless screenshots. It has three parts.
@@ -187,7 +199,7 @@ If a battle needs a unit, weapon or background we have no art for, no scene play
 1. ☑ Are the halves independent? Yes until the first impact (§8). Impacts can be layered on top, at least for infantry.
 2. ☑ Is the attacker always on the left? No: map position decides (§8).
 3. ◐ What picks the background? Terrain, nation for some terrain, and nearby tiles (§8). Weather not checked.
-4. ☑ Figures = `ceil(HP / 2)`; when each falls is in `battle-scene.js`.
+4. ☑ Figures = `ceil(HP / 2)`; when each falls is in `engine/battle-scene.js`.
 5. How do kills, one-sided attacks and indirect attacks change the timing?
 6. Do CO powers change anything visible?
 7. How much do random choices or idle phase vary between identical battles?
@@ -298,8 +310,12 @@ So the counterattack's start seems to depend on the *attacker's* weapon. With th
   and Green Earth face right, so they go left; Blue Moon, Yellow Comet and Black Hole face left, so they go right (author's knowledge).
 - `bm_inf_os_inf5` (Orange Star attacking from directly below, shown on the left) rules out the earlier "attacker on the right" idea. The
   new rule fits every battle captured so far.
-- Open: the same column when both armies face the same way (e.g. OS v GE). Until known: attacker on the left. AWBW's other armies need a
-  facing each.
+- Facing of all AWBW armies' map sprites (author's list):
+  - **Right (shown on the left):** Orange Star, Green Earth, Grey Sky, Brown Desert, Jade Sun, Cobalt Ice, Purple Lightning, White Nova, Azure Asteroid,
+    Umber Wilds.
+  - **Left (shown on the right):** Blue Moon, Yellow Comet, Black Hole, Red Fire, Amber Blossom, Pink Cosmos, Teal Galaxy, Acid Rain, Noir Eclipse,
+    Silver Claw.
+- Open: the same column when both armies face the same way (e.g. OS v GE, or a mirror match). Until known: attacker on the left (D1 in the engine).
 - The timing follows the role (attacker or defender), not the side: the attacker is the one that runs in and shoots first.
 - **The right side is the left side mirrored** (infantry): same drawings, same formation. A defender is pixel-identical when mirrored until the
   first impact. For attackers, the soldiers run and shoot in a different order on each side. The order was the same in every capture.
@@ -316,21 +332,38 @@ So the counterattack's start seems to depend on the *attacker's* weapon. With th
 
 **Phase 2, renderer (2026-12-30)**
 - `tools/build_assets.py` cuts the art out of the captures into `assets/` (not committed).
-- `battle-scene.js` draws any frame of an infantry battle from the rules: who runs, shoots, is hit and falls, and when. No recordings, no art.
+- `engine/battle-scene.js` draws any frame of an infantry battle from the rules: who runs, shoots, is hit and falls, and when. No recordings, no art.
 - `tools/verify_scene.py` compares it with the cartridge. Nine battles: 99.96 % of pixels or better in eight, 99.73 % in `bm_inf_os_inf3`
   (a small difference at the strip's corners when Blue Moon is on the left).
 - So **impacts can be layered on top** of a unit's own animation, for infantry with machine guns.
 - `tools/test_page.html`: our frame, the cartridge's and the difference side by side, with presets and a battle builder. Needs
   `python3 -m http.server 8123 --bind 127.0.0.1` in the project folder.
 
-**Known gaps in the renderer**
+**Known gaps in the renderer** (full list: D1-D15 at the top of `engine/battle-scene.js`)
 - Casualty and shooting orders for some soldier counts are marked `guess` in the code. A few more HP combinations would settle them.
 - When an attacker falls, the cartridge shows only parts of the soldier for about five frames; we draw all of them. Not the sprites-per-scanline
   limit: the busiest line uses 288 of 954 cycles, and later sprites on the same rows draw correctly. Cause unknown.
 - Hits are sometimes drawn in front of a soldier instead of behind, or the reverse.
 - The HP countdown is off by 1 (of 100) in about 7 % of its frames.
 
+**Phase 2, userscript (2026-12-30)**
+- `src/userscript.js` + `engine/battle-scene.js` → `python3 tools/build_userscript.py` → `awbw-battle-animation.user.js`. Edit the sources, not the result.
+- It wraps `handleResponse`. AWBW processes the attack at once, as usual; only the look is held: copies of the two units cover the real ones, and the
+  explosion, target icon and event box stay hidden until the scene ends. The money, unit value and power bars beside the map do change at once.
+- Ends early on: a click, any replay step or jump, any new action (except notices such as "player joined").
+- **Replay autoplay ("next turn") shows no scenes.** AWBW fires those actions milliseconds apart, so there is nothing to wait for. Single steps do.
+- AWBW only sends whole HP (1-10), so the bar moves in tenths of that: 7 HP is treated as 70.
+- Counterattack: assumed whenever the defender survives. Right for infantry; indirect attacks and units that can't hit back need a rule.
+- A CO we have no face for gets a blank strip. No scene at all for: units other than infantry, armies other than OS and BM, terrain other than
+  plain, wood, river and the OS and BM HQs, BM in a river, hidden units or HP.
+- `tools/mock_game.html` → "Run all tests": 72 checks, about 20 s. Each compares the final board with what AWBW alone would show.
+
+**Engine split off (2026-12-30)**
+- Moved out of the userscript: the side rule and facing list, the background rule, the "can this be shown" check and the playback loop.
+- Checking the sources settled one guess: when a left group of 5 loses 4, the third soldier is the one left (`art_inf`). We had the fifth.
+- Unchanged otherwise: same frames as before, same match with the cartridge, 72 of 72 mock page checks. The example runs without AWBW.
+
 **Next**
-1. Userscript: hook, before-and-after snapshot, box and full-board display, held results, skip, replay stepping. Add the mock board to the
-   test page at the same time.
-2. Captures to fill the `guess` entries, then the next units.
+1. Try it on real replays on the site.
+2. Batch-record all terrains, the other three AW2 armies' infantry, and the HP combinations marked `guess`.
+3. Recoloured palettes for the other 15 armies, then the next units.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""verify_scene.py: compare battle-scene.js with mGBA's screenshots, frame by frame.
+"""verify_scene.py: compare engine/battle-scene.js with mGBA's screenshots, frame by frame.
 
 Usage: python3 tools/verify_scene.py [name ...] [--save DIR]     default: every battle in BATTLES
 A pixel counts as equal within 8/255 per channel (mGBA and we round fades differently).

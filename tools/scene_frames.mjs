@@ -1,4 +1,4 @@
-// Render battles with battle-scene.js, without a browser. Used by verify_scene.py.
+// Render battles with engine/battle-scene.js, without a browser. Used by verify_scene.py.
 // Usage: node tools/scene_frames.mjs battles.json outdir   (battles.json: { name: battle, ... })
 // Writes outdir/<name>.rgb: every frame, 240x160x3 bytes.
 import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
@@ -7,7 +7,7 @@ import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const Scene = createRequire(import.meta.url)("../battle-scene.js");
+const Scene = createRequire(import.meta.url)("../engine/battle-scene.js");
 
 function readPng(file) { // 8-bit RGB or RGBA, not interlaced: what Pillow writes for our assets
   const b = readFileSync(file); let p = 8, w, h, bpp; const idat = [];

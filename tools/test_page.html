@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Battle animation: test page</title>
 <!--
-  Plays battle-scene.js next to the cartridge's own frames.
+  Plays engine/battle-scene.js next to the cartridge's own frames.
   It reads pixels, which browsers forbid on file://, so serve the project folder locally:
       cd battle_animation && python3 -m http.server 8123 --bind 127.0.0.1
       http://127.0.0.1:8123/tools/test_page.html
@@ -38,7 +38,7 @@
 </div>
 <div class="row" id="builder"></div>
 <div id="msg" role="status"></div>
-<script src="../battle-scene.js"></script>
+<script src="../engine/battle-scene.js"></script>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), S = BattleScene;

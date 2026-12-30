@@ -1,0 +1,58 @@
+# Battle scene engine
+
+Redraws Advance Wars 2 (GBA) battle scenes, frame by frame, from rules measured on the cartridge. One plain JavaScript file with no
+dependencies and no game art. The AWBW userscript in this repo is one user of it; a replay viewer could be another.
+
+Infantry against infantry only, so far.
+
+**Where the numbers come from, and where we deviate from the cartridge,** is written at the top of `battle-scene.js`, so it stays with the
+file when you copy it. Comments in the code cite a capture as `[inf_inf_hq]` and a deviation as `D1`.
+
+## Use
+
+```html
+<script src="battle-scene.js"></script>
+<canvas id="c" width="240" height="160"></canvas>
+```
+
+```js
+// nameAt(x, y) returns AWBW's name of a map tile: "Plain", "Wood", "Orange Star HQ", ...
+const side = (u) => ({ unit: "infantry", army: u.army, co: u.co, x: u.x, stars: u.stars,
+                       bg: BattleScene.background(nameAt, u.x, u.y),  // null: no such background, don't play
+                       hp: u.hpBefore * 10, hpAfter: u.hpAfter * 10 }); // 1-10 as AWBW shows it -> out of 100
+
+const battle = BattleScene.battle(side(attacker), side(defender)); // decides who is on the left
+const why = BattleScene.problem(battle, art);
+if (why) console.log("no scene:", why);
+else BattleScene.play(canvas.getContext("2d"), BattleScene.plan(battle), art, { speed: 1, onEnd: () => {} });
+```
+
+- `play()` returns a function that stops it. For your own clock, call `draw(plan, art, t)`: any frame, in any order, with no state kept.
+- For a CO without a picture, pass `co: "none"` to get a blank strip.
+- What to hide on the map while the scene runs is up to you. `../src/userscript.js` shows one way.
+- `example.html` is a complete small player. Serve the project folder (`python3 -m http.server 8123 --bind 127.0.0.1`) and open
+  <http://127.0.0.1:8123/engine/example.html>.
+
+## Art
+
+`art` maps a name to RGBA pixels (`{ width, height, data }`, e.g. an `ImageData`). `needs(battle)` lists what one battle uses.
+You supply the pictures. Everything is drawn as it looks on the **left**; the engine mirrors it, except the numbers and stars.
+
+| Name | Size | What |
+|---|---|---|
+| `units/infantry_<army>` | 9 cells of 32×32 | aim, fire, run 1-6, ready |
+| `units/infantry_<army>_river` | same | the same, with the legs under water |
+| `fx/mg` | 11 cells of 16×16 | flash a b, casing a b c end, hit 1a 1b 2a 2b, speck (8×8) |
+| `bg/<name>` | 128×160 | `plain`, `plain_city`, `wood`, `river`, `hq_<army>` |
+| `hud/<army>_<co>` | 120×30 | HP strip with a full bar |
+| `hud/bar_empty` | the bar | the bar when empty |
+| `hud/digits` | 11 cells of 56×24 | numbers 0-10 |
+| `hud/stars_L`, `hud/stars_R` | 5 cells of 52×18 | "DEF" with 0-4 stars, for each side |
+
+`../tools/build_assets.py` cuts these from your own captures, made with `../tools/capture_battle.lua`.
+
+## Changing it
+
+- `python3 tools/verify_scene.py` compares every frame with the cartridge (needs the captures). `tools/test_page.html` shows the difference.
+- `python3 tools/build_userscript.py` copies the engine into the userscript.
+- Keep page-specific code out. A new number needs its capture cited; a guess or a choice needs a `D` entry.

@@ -8,9 +8,12 @@ Everything is stored as it looks on the LEFT side of the screen; the renderer mi
   fx/mg.png                  16x16 cells: flash a b, casing a b c end, hit 1a 1b 2a 2b, speck (8x8)
   bg/<name>.png              128x160 (the camera slides by up to 9 px)
   hud/<army>_<co>.png        the strip with a full bar; ..._empty.png with an empty bar
+  hud/<army>_none.png        the strip without a face
   hud/digits.png             HP numbers 0-10, 56x24 each
   hud/stars.png              DEF + 0-4 stars, 52x18 each (_L, _R)
+  manifest.json              list of the files, for the userscript's remote source
 """
+import json
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -93,6 +96,9 @@ def main():
         h = half(name, 60, side)
         h[24:, 60:] = 0
         save(h[:30], f"hud/{key}.png")
+        blank = h[:30].copy()
+        blank[8:24, :48, :3] = 255  # no face: for COs we have no picture of
+        save(blank, f"hud/{key[:2]}_none.png")
     full = half("p1_kill", 60, "L"), half("inf_inf_hq", 60, "R")
     diff = (empty != full[1]).any(-1)[:22]
     ys, xs = np.nonzero(diff)
@@ -141,6 +147,8 @@ def main():
                 raise SystemExit(f"stars {side}{n}: derived picture differs from the capture")
             out.append(h)
         save(np.hstack(out), f"hud/stars_{side}.png")
+    files = sorted(str(p.relative_to(OUT).with_suffix("")) for p in OUT.glob("*/*.png"))
+    (OUT / "manifest.json").write_text(json.dumps({"files": files}, indent=1) + "\n")
 
 
 if __name__ == "__main__":

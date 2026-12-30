@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Battle animation: mock game</title>
+<!--
+  Imitates just enough of an AWBW game page to run the real userscript. Serve the project folder first:
+      python3 -m http.server 8123 --bind 127.0.0.1      http://127.0.0.1:8123/tools/mock_game.html
+  URL parameters:  ?preset=normal (attack on load)   &display=full   &speed=2   &map=40x40   &scale=2   &when=replays
+                   &timer=5m + 2m/turn   &off=1 (without the userscript)   &anims=0 (AWBW's animations off)   &replay=1
+  runTests() plays every case and compares the board afterwards with what AWBW alone would show.
+-->
+<style>
+  body { font: 13px sans-serif; background: #333; color: #eee; margin: 10px; }
+  #gamemap-container { position: relative; }
+  #gamemap { position: relative; transform-origin: 0 0; background: #78b060; }
+  .t { position: absolute; width: 16px; height: 16px; font: 5px/16px sans-serif; text-align: center; color: #000; }
+  .game-unit { position: absolute; width: 16px; height: 16px; z-index: 105; }
+  .sprite { width: 16px; height: 16px; } .unit-ricon { position: absolute; right: 0; bottom: 0; width: 8px; }
+  .target-icon, .destroy-icon { display: none; position: absolute; z-index: 110; font: 14px/16px sans-serif; }
+  .event-screen { display: none; position: absolute; left: 20px; top: 20px; z-index: 300; background: #fff; color: #000; padding: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; align-items: center; }
+  .game-tools-btn { background: #fff; border: 1px solid #888; cursor: pointer; display: flex; height: 30px; width: 34px; align-items: center; justify-content: center; position: relative; }
+  .game-tools-btn-text { display: none; }
+</style>
+</head>
+<body>
+<div class="row"><div id="game-map-menu">Mock toolbar</div></div>
+<div id="gamemap-container"><div id="gamemap"><span class="target-icon">⌖</span><span class="destroy-icon">✸</span></div><div class="event-screen"></div></div>
+<div class="replay-controls row" style="display:none"><button class="replay-backward-action">◀ action</button><button class="replay-forward-action">action ▶</button><button class="replay-forward">turn ▶</button></div>
+<div class="row" id="presets"></div>
+<pre id="out"></pre>
+<table hidden><tr><td>Game Timer:</td><td id="timer"></td></tr></table>
+<script>
+"use strict";
+// ---- AWBW's globals. const and let, like the real file. The functions copy the behaviour of game_v1797384531.js.
+const q = new URLSearchParams(location.search);
+let [maxX, maxY] = (q.get("map") || "20x15").split("x").map(Number);
+let gameAnims = q.get("anims") !== "0", viewerColors = null;
+let playersInfo = { 1: { co_name: "Andy", countries_code: "os" }, 2: { co_name: "Olaf", countries_code: "bm" }, 3: { co_name: "Max", countries_code: "os" } };
+let unitsInfo = {}, terrainInfo = {}, buildingsInfo = {};
+const map = document.getElementById("gamemap"), targetIcon = document.querySelector(".target-icon"), explosionIcon = document.querySelector(".destroy-icon");
+const eventScreen = document.querySelector(".event-screen"), explosions = [];
+let eventScreenDisplayed = false, eventScreenCloseTimer;
+const scale = Number(q.get("scale") || 2);
+document.getElementById("timer").textContent = q.get("timer") || "10d + 2d/turn";
+Object.assign(map.style, { width: maxX * 16 + "px", height: maxY * 16 + "px", transform: `scale(${scale})` });
+Object.assign(map.parentElement.style, { width: maxX * 16 * scale + "px", height: maxY * 16 * scale + "px" });
+const svg = (w, body) => "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${w}">${body}</svg>`);
+const sprite = (code, name, grey) => svg(16, `<rect x="2" y="2" width="12" height="12" fill="${grey ? "#777" : { os: "#d03028", bm: "#2850d0" }[code] || "#a0a"}"/><text x="5" y="11" font-size="8" fill="#fff">${name[0]}</text>`);
+const hpPicture = (n) => svg(8, `<rect width="8" height="8"/><text x="1" y="7" font-size="8" fill="#fff">${n}</text>`);
+
+function areAnimationsOn() { return gameAnims; }
+function setTerrain(x, y, name, stars) {
+  const t = { terrain_name: name, terrain_defense: stars };
+  if (/City|HQ/.test(name)) { (buildingsInfo[x] ??= {})[y] = t; if (terrainInfo[x]) delete terrainInfo[x][y]; } else (terrainInfo[x] ??= {})[y] = t;
+}
+function drawUnit(u) {
+  const s = document.createElement("span");
+  s.className = "game-unit clickable"; s.setAttribute("data-unit-id", u.units_id);
+  s.style.left = u.units_x * 16 + "px"; s.style.top = u.units_y * 16 + "px";
+  s.innerHTML = `<img class="sprite" src="${sprite(u.countries_code, u.units_name, u.units_moved)}"><img class="unit-ricon" src="${hpPicture(u.units_hit_points)}" style="display:${u.units_hit_points === 10 ? "none" : "block"}">`;
+  map.appendChild(s);
+}
+function animIcon(icon, delay, x, y) {
+  Object.assign(icon.style, { display: "block", left: x * 16 + "px", top: y * 16 + "px" });
+  clearTimeout(icon.t); icon.t = setTimeout(() => { icon.style.display = "none"; }, delay);
+}
+function animExplosion(u) { explosions.push({ x: u.units_x, y: u.units_y, seen: !document.documentElement.classList.contains("ba-holding") }); animIcon(explosionIcon, 500, u.units_x, u.units_y); }
+function closeEventScreen() { eventScreenDisplayed = false; eventScreen.style.display = "none"; }
+function eliminationHandler() { eventScreenDisplayed = true; eventScreen.textContent = "Player eliminated"; eventScreen.style.display = "block"; eventScreenCloseTimer = setTimeout(closeEventScreen, 5000); }
+function resolveAttack(res) {
+  const delay = areAnimationsOn() ? 1000 : 0;
+  for (const role of ["attacker", "defender"]) {
+    const now = res[role], u = now && now !== "?" ? unitsInfo[now.units_id] : null;
+    if (!u) continue;
+    Object.assign(u, now);
+    if (role === "attacker") setTimeout(() => { const s = document.querySelector(`span[data-unit-id='${u.units_id}']`); if (s) { s.children[0].src = sprite(u.countries_code, u.units_name, true); u.units_moved = 1; } }, delay);
+    else if (areAnimationsOn()) animIcon(targetIcon, 1000, u.units_x, u.units_y);
+    setTimeout(() => {
+      if (!unitsInfo[u.units_id]) return;
+      const s = document.querySelector(`span[data-unit-id='${u.units_id}']`);
+      if (now.units_hit_points <= 0) { animExplosion(u); if (s) s.remove(); delete unitsInfo[u.units_id]; return; }
+      if (now.units_hit_points < 10 && s) { s.children[1].src = hpPicture(now.units_hit_points); s.children[1].style.display = "block"; }
+    }, delay);
+  }
+  if (res.eliminated) setTimeout(eliminationHandler, delay);
+}
+const actionHandlers = { Fire: resolveAttack, Power() {}, NextTurn() {}, ActivityUpdate() {},
+  Move(r) { const u = unitsInfo[r.id], s = document.querySelector(`span[data-unit-id='${r.id}']`); u.units_x = r.x; u.units_y = r.y; s.style.left = r.x * 16 + "px"; s.style.top = r.y * 16 + "px"; } };
+function handleResponse(data, queue, playNext = true) {
+  if (playNext) requestAnimationFrame(() => actionHandlers[data.action](data)); else actionHandlers[data.action](data);
+}
+// ---- replay, like gameReplay.js: state saved before each action
+let replayQueue = [], replayDone = [];
+function updateGameState(gs) { unitsInfo = gs.unitsInfo; document.querySelectorAll(".game-unit").forEach((e) => e.remove()); Object.values(unitsInfo).forEach(drawUnit); }
+function actionForward() { closeEventScreen(); const a = replayQueue.shift(); if (!a) return; replayDone.push([a, JSON.parse(JSON.stringify({ unitsInfo }))]); handleResponse(a, replayQueue, false); }
+function actionBackward() { closeEventScreen(); const d = replayDone.pop(); if (!d) return; replayQueue.unshift(d[0]); updateGameState(d[1]); }
+async function turnForward() { while (replayQueue.length) { actionForward(); await new Promise((r) => setTimeout(r, 1)); } }
+document.querySelector(".replay-forward-action").onclick = actionForward;
+document.querySelector(".replay-backward-action").onclick = actionBackward;
+document.querySelector(".replay-forward").onclick = turnForward;
+
+// ---- cases
+function board(units, terrain = []) {
+  closeEventScreen(); terrainInfo = {}; buildingsInfo = {}; unitsInfo = {}; replayQueue = []; replayDone = []; explosions.length = 0; viewerColors = null;
+  for (let x = 0; x < maxX; x++) for (let y = 0; y < maxY; y++) setTerrain(x, y, "Plain", 1);
+  terrain.forEach((t) => setTerrain(...t));
+  map.querySelectorAll(".t").forEach((e) => e.remove());
+  for (const [x, y, name] of terrain) map.insertAdjacentHTML("beforeend", `<div class="t" style="left:${x * 16}px;top:${y * 16}px;background:${{ Wood: "#285", River: "#58d" }[name] || "#ccc"}">${name.slice(-4)}</div>`);
+  document.querySelectorAll(".game-unit").forEach((e) => e.remove());
+  units.forEach(([p, x, y, hp, name = "Infantry"], i) => {
+    const u = { units_id: 100 + i, units_players_id: p, units_name: name, units_x: x, units_y: y, units_hit_points: hp, units_moved: 0, countries_code: playersInfo[p].countries_code };
+    unitsInfo[u.units_id] = u; drawUnit(u);
+  });
+}
+const fire = (a, ha, d, hd, more) => ({ action: "Fire", attacker: { units_id: 100 + a, units_hit_points: ha }, defender: { units_id: 100 + d, units_hit_points: hd }, copValues: {}, ...more });
+const two = [[1, 1, 1, 10], [2, 2, 1, 10]];
+// scene: the expected side of the attacker, or null when AWBW should handle it alone
+const CASES = {
+  normal: { units: two, act: [fire(0, 8, 1, 7)], scene: "left" },
+  from_right: { units: two, act: [fire(1, 8, 0, 7)], scene: "right" },
+  defender_dies: { units: [[1, 1, 1, 10], [2, 2, 1, 3]], act: [fire(0, 10, 1, 0)], scene: "left", booms: 1 },
+  attacker_dies: { units: [[1, 1, 1, 1], [2, 2, 1, 10]], act: [fire(0, 0, 1, 10)], scene: "left", booms: 1 },
+  column_os: { units: [[1, 1, 2, 10], [2, 1, 1, 10]], act: [fire(0, 8, 1, 7)], scene: "left" },
+  column_bm: { units: [[1, 1, 2, 10], [2, 1, 1, 10]], act: [fire(1, 8, 0, 7)], scene: "right" },
+  column_same: { units: [[1, 1, 2, 10], [3, 1, 1, 10]], act: [fire(1, 8, 0, 7)], scene: "left" },
+  other_co: { units: [[3, 1, 1, 10], [2, 2, 1, 10]], act: [fire(0, 8, 1, 7)], scene: "left" },
+  wood_and_hq: { units: two, terrain: [[1, 1, "Wood", 2], [2, 1, "Blue Moon HQ", 4]], act: [fire(0, 8, 1, 7)], scene: "left" },
+  eliminated: { units: [[1, 1, 1, 10], [2, 2, 1, 3]], act: [fire(0, 10, 1, 0, { eliminated: {} })], scene: "left", booms: 1, box: true },
+  hidden_unit: { units: two, act: [{ ...fire(0, 8, 1, 7), defender: "?" }], scene: null },
+  hidden_hp: { units: [[1, 1, 1, 10], [2, 2, 1, "?"]], act: [fire(0, 8, 1, "?")], scene: null },
+  unit_without_art: { units: [[1, 1, 1, 10], [2, 2, 1, 10, "Megatank"]], act: [fire(0, 8, 1, 9)], scene: null },
+  terrain_without_art: { units: two, terrain: [[2, 1, "HRoad", 0]], act: [fire(0, 8, 1, 7)], scene: null },
+};
+function setup(c) { board(c.units, c.terrain); }
+const look = () => JSON.stringify({ units: Object.values(unitsInfo).map((u) => [u.units_id, u.units_x, u.units_y, u.units_hit_points]),
+  spans: [...document.querySelectorAll(".game-unit")].map((s) => [s.dataset.unitId, s.style.left, s.style.top, s.children[0].src, s.children[1].style.display, s.children[1].style.display === "none" ? "" : s.children[1].src, getComputedStyle(s).visibility]).sort() });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+const until = async (f, ms = 8000) => { const t = performance.now(); while (!f()) { if (performance.now() - t > ms) return false; await wait(10); } return true; };
+const hpShown = () => [...document.querySelectorAll(".game-unit")].filter((s) => getComputedStyle(s).visibility !== "hidden").map((s) => s.style.left + s.style.top + s.children[0].src + s.children[1].src).sort().join();
+
+// Runs every group at once, each in its own frame (own board, own copy of the userscript), and adds up the results.
+const GROUPS = 5;
+async function runTests() {
+  const parts = await Promise.all(Array.from({ length: GROUPS }, (_, g) => new Promise((res) => {
+    const f = document.createElement("iframe"); f.style.cssText = `position:fixed;z-index:999;left:${g * 160}px;top:200px;width:155px;height:300px`; // on screen, or the browser slows their frames
+    f.onload = async () => { try { await until(() => f.contentDocument.title === "READY"); res(await f.contentWindow.runGroup(g)); } catch (e) { res([[false, `group ${g} crashed`, String(e)]]); } f.remove(); };
+    f.src = location.pathname; document.body.append(f);
+  })));
+  const out = parts.flat(), bad = out.filter((o) => !o[0]);
+  return `${out.length - bad.length} of ${out.length} passed\n` + bad.map((o) => `FAIL ${o[1]}  ${o[2]}`).join("\n");
+}
+async function runGroup(group) {
+  const out = [], B = window.awbwBattleAnim, S = B.settings, ok = (name, cond, note = "") => out.push([!!cond, name, note]);
+  const clean = () => !document.querySelector(".ba-scene, .ba-ghost, .ba-held") && !document.documentElement.classList.contains("ba-holding");
+  const plain = async (c, acts) => { const w = S.when; S.when = "off"; setup(c); for (const a of acts || c.act) handleResponse(a); await frame(); await wait(1100); const l = look(); S.when = w; return l; };
+  await B.ready(); S.when = "always"; S.speed = 2;
+  const realPlay = BattleScene.plan; let sides = []; BattleScene.plan = (b) => { sides.push(b.attacker); return realPlay(b); };
+  if (group < GROUPS - 1) for (const [name, c] of Object.entries(CASES).filter((_, i) => i % (GROUPS - 1) === group)) {
+    const expected = await plain(c);
+    setup(c); const before = hpShown(); sides = [];
+    c.act.forEach((a) => handleResponse(a)); await wait(200);
+    ok(name + ": scene or not", (sides[0] || null) === c.scene, `${sides[0]} ${B.status().last}`);
+    if (c.scene) {
+      await wait(1300); ok(name + ": result held after AWBW's own delay", hpShown() === before && B.status().playing);
+      if (c.box) ok(name + ": event box held", getComputedStyle(eventScreen).visibility === "hidden" && eventScreenDisplayed);
+      await until(() => !B.status().playing);
+      const booms = explosions.filter((e) => e.seen).length; ok(name + ": explosion after the scene", booms === (c.booms || 0), booms);
+      if (c.box) ok(name + ": event box shown", getComputedStyle(eventScreen).visibility === "visible" && eventScreenDisplayed);
+    } else await wait(1000);
+    ok(name + ": final board as without the script", look() === expected && clean(), look() === expected ? "" : look() + "\n" + expected);
+  }
+  if (group < GROUPS - 1) { BattleScene.plan = realPlay; return out; }
+  const N = CASES.normal, K = CASES.defender_dies, nWant = await plain(N), kWant = await plain(K);
+  // skipping
+  setup(K); handleResponse(K.act[0]); await until(() => B.status().playing); await wait(200); document.querySelector(".ba-scene canvas").click();
+  ok("skip early: scene gone", clean()); await wait(1100); ok("skip early: one visible explosion, right board", explosions.filter((e) => e.seen).length === 1 && look() === kWant);
+  setup(K); handleResponse(K.act[0]); await wait(1500); map.click(); ok("click on the map ends it: explosion now", clean() && explosions.filter((e) => e.seen).length === 1 && look() === kWant);
+  // other actions
+  setup(N); handleResponse(N.act[0]); await wait(300); handleResponse({ action: "ActivityUpdate" }); await wait(50); ok("activity update does not end it", B.status().playing);
+  handleResponse({ action: "Power" }); ok("a power ends it at once", clean()); await wait(1100); ok("board right afterwards", look() === nWant);
+  const twice = { units: [...two, [1, 3, 1, 10]], act: [] }, acts = [fire(0, 8, 1, 7), fire(2, 9, 1, 4)], tWant = await plain(twice, acts);
+  setup(twice); handleResponse(acts[0]); await wait(400); handleResponse(acts[1]); await wait(200); ok("second attack replaces the first", B.status().playing && document.querySelectorAll(".ba-scene").length === 1);
+  await until(() => !B.status().playing); ok("two attacks: board right", look() === tWant && clean(), look());
+  // replay
+  const rc = document.querySelector(".replay-controls"); rc.style.display = "flex"; S.when = "replays";
+  setup(N); const start = look(); replayQueue = [N.act[0], { action: "NextTurn" }];
+  document.querySelector(".replay-forward-action").click(); await wait(300); ok("replay step plays", B.status().playing);
+  document.querySelector(".replay-backward-action").click(); ok("step back: scene gone, old board", clean() && look() === start, look());
+  await wait(1100); // AWBW's own late timer may still redraw here, with or without us
+  setup(N); replayQueue = [N.act[0], { action: "NextTurn" }]; actionForward(); await wait(1500); document.querySelector(".replay-forward-action").click(); ok("step on: board right", clean() && look() === nWant);
+  setup(twice); sides = []; replayQueue = [...acts, { action: "NextTurn" }]; await turnForward(); await wait(1200); ok("turn autoplay: no scenes, board right", !sides.length && clean() && look() === tWant, sides.length);
+  rc.style.display = "none";
+  // when to play
+  const plays = async () => { setup(N); handleResponse(N.act[0]); await wait(150); const p = B.status().playing; B.stop(); await wait(1000); return p; }, timer = document.getElementById("timer");
+  ok("replays only: not outside them", !(await plays()));
+  S.when = "notlive"; ok("slow game plays", await plays()); timer.textContent = "5m + 2m/turn"; ok("live game does not", !(await plays())); timer.textContent = "10d + 2d/turn";
+  gameAnims = false; ok("AWBW's animations off: does not", !(await plays())); gameAnims = true;
+  // facing list
+  const right = "os ge gs bd js ci pl wn aa uw".split(" "), left = "bm yc bh rf ab pc tg ar ne sc".split(" "), at = (a, d) => BattleScene.attackerSide({ x: 1, army: a }, { x: 1, army: d });
+  ok("all 200 facing pairs, both ways", right.every((r) => left.every((l) => at(r, l) === "left" && at(l, r) === "right")));
+  // size
+  for (const [mode, mw, mh, w, h] of [["box", 20, 15, 240, 160], ["box", 40, 40, 240, 160], ["box", 10, 10, 160, 107], ["full", 20, 15, 320, 213], ["full", 10, 20, 160, 107]]) {
+    S.display = mode; const old = [maxX, maxY]; [maxX, maxY] = [mw, mh]; B.play(null, 100); const c = document.querySelector(".ba-scene canvas").style;
+    ok(`${mode} on ${mw}x${mh}`, c.width === w + "px" && c.height === h + "px" && Math.abs(2 * parseInt(c.left) + w - mw * 16) <= 1 && Math.abs(2 * parseInt(c.top) + h - mh * 16) <= 1, c.cssText); B.stop(); [maxX, maxY] = old;
+  }
+  S.display = "box"; BattleScene.plan = realPlay;
+  return out;
+}
+
+window.awbwBattleAnimConfig = { source: "remote", remoteBaseUrl: new URL("../assets/", location.href).href, when: q.get("when") || "always", display: q.get("display") || "box", speed: Number(q.get("speed") || 1), debug: true };
+localStorage.removeItem("awbwBattleAnim"); // the URL decides here
+for (const [name, c] of Object.entries(CASES)) { const b = document.createElement("button"); b.textContent = name.replace(/_/g, " "); b.onclick = () => { setup(c); c.act.forEach((a) => handleResponse(a)); }; document.getElementById("presets").append(b); }
+{ const b = document.createElement("button"); b.textContent = "Run all tests"; b.onclick = async () => { document.getElementById("out").textContent = "Running…"; document.getElementById("out").textContent = await runTests(); }; document.getElementById("presets").append(b); }
+setup(CASES[q.get("preset")] || CASES.normal);
+if (q.has("replay")) { document.querySelector(".replay-controls").style.display = "flex"; replayQueue = [fire(0, 8, 1, 7), fire(1, 6, 0, 5), { action: "NextTurn" }]; }
+if (!q.has("off")) document.write('<script src="../awbw-battle-animation.user.js"><\/script>');
+</script>
+<script>
+(async () => {
+  if (window.awbwBattleAnim) await awbwBattleAnim.ready();
+  const c = CASES[q.get("preset")]; if (c) c.act.forEach((a) => handleResponse(a));
+  document.title = "READY";
+})();
+</script>
+</body>
+</html>

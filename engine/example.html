@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Battle scene engine: example</title>
+<style>canvas { width: 480px; height: 320px; image-rendering: pixelated; display: block; background: #000; margin-bottom: 8px; }</style>
+<!-- The smallest complete use of the engine. Needs the art in ../assets (see README.md) and a local web server. -->
+<canvas id="c" width="240" height="160"></canvas>
+<button id="go" disabled>Attack</button> <span id="msg" role="status">Loading…</span>
+<script src="battle-scene.js"></script>
+<script>
+"use strict";
+const MAP = [["Plain", "Wood", "Plain"], ["River", "Plain", "City"]]; // rows of AWBW terrain names
+const nameAt = (x, y) => MAP[y] && MAP[y][x];
+const unit = (army, x, y, stars, before, after) => ({ unit: "infantry", army, co: "none", x, stars, bg: BattleScene.background(nameAt, x, y), hp: before * 10, hpAfter: after * 10 });
+
+async function loadArt(base) {
+  const get = async (path) => { const r = await fetch(base + path); if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r; };
+  const art = {}, { files } = await (await get("manifest.json")).json();
+  await Promise.all(files.map(async (name) => {
+    const bmp = await createImageBitmap(await (await get(name + ".png")).blob()), c = document.createElement("canvas");
+    c.width = bmp.width; c.height = bmp.height;
+    const x = c.getContext("2d"); x.drawImage(bmp, 0, 0);
+    art[name] = x.getImageData(0, 0, c.width, c.height);
+  }));
+  return art;
+}
+
+const go = document.getElementById("go"), msg = document.getElementById("msg");
+let stop = () => {};
+loadArt("../assets/").then((art) => {
+  go.disabled = false; msg.textContent = "Ready";
+  go.onclick = () => {
+    stop();
+    const battle = BattleScene.battle(unit("bm", 1, 0, 2, 10, 8), unit("os", 0, 0, 1, 10, 6)); // Blue Moon attacks from the right
+    const why = BattleScene.problem(battle, art);
+    if (why) { msg.textContent = "No scene: " + why; return; }
+    msg.textContent = "Playing";
+    stop = BattleScene.play(document.getElementById("c").getContext("2d"), BattleScene.plan(battle), art, { onEnd: () => { msg.textContent = "Finished"; } });
+  };
+}).catch((e) => { msg.textContent = "Could not load the art: " + e.message; });
+</script>
+</html>
