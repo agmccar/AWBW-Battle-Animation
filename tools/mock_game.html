@@ -111,8 +111,8 @@ function board(units, terrain = [], weather = "C") {
   map.querySelectorAll(".t").forEach((e) => e.remove());
   for (const [x, y, name] of terrain) map.insertAdjacentHTML("beforeend", `<div class="t" style="left:${x * 16}px;top:${y * 16}px;background:${{ Wood: "#285", River: "#58d" }[name] || "#ccc"}">${name.slice(-4)}</div>`);
   document.querySelectorAll(".game-unit").forEach((e) => e.remove());
-  units.forEach(([p, x, y, hp, name = "Infantry", ammo = 9], i) => {
-    const u = { units_id: 100 + i, units_players_id: p, units_name: name, units_x: x, units_y: y, units_hit_points: hp, units_ammo: ammo, units_moved: 0, countries_code: playersInfo[p].countries_code };
+  units.forEach(([p, x, y, hp, name = "Infantry", ammo = 9, dive = "N"], i) => {
+    const u = { units_id: 100 + i, units_players_id: p, units_name: name, units_x: x, units_y: y, units_hit_points: hp, units_ammo: ammo, units_sub_dive: dive, units_moved: 0, countries_code: playersInfo[p].countries_code };
     unitsInfo[u.units_id] = u; drawUnit(u);
   });
 }
@@ -153,7 +153,11 @@ const CASES = {
   antiair_and_infantry_uphill: { units: [[1, 1, 1, 10, "Anti-Air"], [2, 2, 1, 10]], terrain: [[2, 1, "Mountain", 4]], act: [fire(0, 10, 1, 4)], scene: "left", weapons: "flak gun" },
   rockets_from_afar: { units: [[3, 3, 1, 10, "Rocket"], [2, 1, 1, 10, "Missile"]], act: [fire(0, 10, 1, 2)], scene: "right", weapons: "rockets none" },
   apc_destroyed: { units: [[1, 1, 1, 10, "Tank"], [2, 2, 1, 3, "APC", 0]], act: [fire(0, 10, 1, 0)], scene: "left", booms: 1, weapons: "cannon none" },
-  ship_without_art: { units: [[1, 1, 1, 10, "Missile"], [2, 3, 3, 10, "Battleship"]], act: [fire(1, 10, 0, 2)], scene: null },
+  carrier_without_art: { units: [[1, 1, 1, 10, "Carrier"], [2, 3, 3, 10, "Fighter"]], terrain: [[1, 1, "Sea", 0]], act: [fire(0, 10, 1, 2)], scene: null },
+  battleship_from_afar: { units: [[1, 1, 1, 10, "Missile"], [2, 3, 3, 10, "Battleship"]], terrain: [[3, 3, "Reef", 1]], act: [fire(1, 10, 0, 2)], scene: "right", weapons: "broadside none" },
+  submerged_sub_and_cruiser: { units: [[1, 1, 1, 10, "Sub", 6, "D"], [2, 2, 1, 10, "Cruiser"]], terrain: [[1, 1, "Sea", 0], [2, 1, "Sea", 0]], act: [fire(0, 9, 1, 8)], scene: "left", weapons: "torpedo cruise", dived: "left" },
+  cruiser_and_copter: { units: [[1, 1, 1, 10, "Cruiser"], [2, 2, 1, 10, "B-Copter"]], terrain: [[1, 1, "Sea", 0]], act: [fire(0, 10, 1, 1)], scene: "left", weapons: "cruiser_gun copter_missiles", dived: "" },
+  lander_in_port_destroyed: { units: [[1, 1, 1, 10, "Bomber"], [2, 2, 1, 3, "Lander", 0]], terrain: [[2, 1, "Neutral Port", 3]], act: [fire(0, 10, 1, 0)], scene: "left", booms: 1, weapons: "bombs none" },
   missile_truck_and_fighter: { units: [[1, 1, 1, 10, "Missile"], [2, 3, 3, 10, "Fighter"]], act: [fire(0, 10, 1, 2)], scene: "left", weapons: "missiles none" },
   copter_and_tank: { units: [[1, 1, 1, 10, "B-Copter"], [2, 2, 1, 10, "Tank"]], act: [fire(0, 9, 1, 5)], scene: "left", weapons: "copter_missiles gun" },
   copter_out_of_ammo: { units: [[1, 1, 1, 10, "B-Copter", 0], [2, 2, 1, 10, "B-Copter"]], act: [fire(0, 7, 1, 7)], scene: "left", weapons: "copter_gun copter_gun" },
@@ -187,13 +191,14 @@ async function runGroup(group) {
   const clean = () => !document.querySelector(".ba-scene, .ba-ghost, .ba-held") && !document.documentElement.classList.contains("ba-holding");
   const plain = async (c, acts) => { const w = S.when; S.when = "off"; setup(c); for (const a of acts || c.act) handleResponse(a); await frame(); await wait(1100); const l = look(); S.when = w; return l; };
   await B.ready(); S.when = "always"; S.speed = 2;
-  const realPlay = BattleScene.plan; let sides = [], weather, weapons; BattleScene.plan = (b) => { const p = realPlay(b), a = b.attacker; sides.push(a); weather = b.weather; weapons = `${p[a].weapon} ${p[a === "left" ? "right" : "left"].weapon}`; return p; };
+  const realPlay = BattleScene.plan; let sides = [], weather, weapons, dived; BattleScene.plan = (b) => { const p = realPlay(b), a = b.attacker; sides.push(a); weather = b.weather; dived = ["left", "right"].filter((k) => b[k].dived).join(); weapons = `${p[a].weapon} ${p[a === "left" ? "right" : "left"].weapon}`; return p; };
   if (group < GROUPS - 1) for (const [name, c] of Object.entries(CASES).filter((_, i) => i % (GROUPS - 1) === group)) {
     const expected = await plain(c);
     setup(c); const before = hpShown(); sides = [];
     c.act.forEach((a) => handleResponse(a)); await wait(200);
     ok(name + ": scene or not", (sides[0] || null) === c.scene, `${sides[0]} ${B.status().last}`);
     if (c.weapons) ok(name + ": weapons", weapons === c.weapons, weapons);
+    if (c.dived !== undefined) ok(name + ": submerged", dived === c.dived, dived);
     if (c.picks) ok(name + ": weather", weather === c.picks, weather);
     if (c.scene) {
       await wait(1300); ok(name + ": result held after AWBW's own delay", hpShown() === before && B.status().playing);

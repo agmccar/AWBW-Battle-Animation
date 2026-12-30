@@ -3,7 +3,7 @@
 Redraws Advance Wars 2 (GBA) battle scenes, frame by frame, from rules measured on the cartridge. One plain JavaScript file with no
 dependencies and no game art. The AWBW userscript in this repo is one user of it; a replay viewer could be another.
 
-Ground units and aircraft so far; no ships yet. `../ANIMATIONS.md` lists every battle animation and which are recorded.
+All of Advance Wars 2's units; not the ones only AWBW has. `../ANIMATIONS.md` lists every battle animation and which are recorded.
 
 **Where the numbers come from, and where we deviate from the cartridge,** is written at the top of `battle-scene.js`, so it stays with the
 file when you copy it. Comments in the code cite a capture as `[inf_inf_hq]` and a deviation as `D1`.
@@ -19,7 +19,8 @@ file when you copy it. Comments in the code cite a capture as `[inf_inf_hq]` and
 // nameAt(x, y) returns AWBW's name of a map tile: "Plain", "Wood", "Orange Star HQ", ...
 const side = (u) => ({ unit: "infantry", army: u.army, co: u.co, x: u.x, stars: u.stars,
                        bg: BattleScene.background(nameAt, u.x, u.y),  // null: no such background, don't play
-                       hp: u.hpBefore * 10, hpAfter: u.hpAfter * 10 }); // 1-10 as AWBW shows it -> out of 100
+                       hp: u.hpBefore * 10, hpAfter: u.hpAfter * 10,  // 1-10 as AWBW shows it -> out of 100
+                       dived: u.dived }); // a submerged sub. Ships are always shown at sea and aircraft in the sky, whatever bg says
 
 const battle = BattleScene.battle(side(attacker), side(defender)); // decides who is on the left
 const why = BattleScene.problem(battle, art);
@@ -61,7 +62,14 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `fx/cop_back`, `cop_front`, `cop_rocket`, `jet_back`, `jet_rocket`, `missile_in`, `bomb_out`, `bomb_in` | see `CLIPS` | aircraft and missile truck weapons |
 | `fx/boom_air` | 5 cells of 64×64 | explosion in the air |
 | `fx/wreck` | 4 cells of 32×32 | smaller explosions on a falling bomber or transport copter |
-| `bg/sky` | 256×160 | behind every aircraft, whatever the terrain; repeats sideways |
+| `units/lander_<army>`, `sub_` | 128×96 | the ship without its waves |
+| `units/battleship_<army>` | 6 cells of 128×96 | still, firing barrel 1-5 |
+| `units/cruiser_<army>` | 12 cells of 128×96 | still, rack open with 1-5 tubes empty, closed after 1-5 shots, firing the gun |
+| `units/battleship_waves_<army>`, `cruiser_waves_`, `lander_waves_`, `sub_waves_` | 4 cells of 128×32 | the waves around it |
+| `units/sub_dive_<army>` | 4 cells of 64×64 | a submerged sub: periscope and wake |
+| `fx/torpedo`, `cruise`, `cruise_back`, `cruise_front`, `cruiser_gun`, `broadside`, `broadside_smoke` | see `CLIPS` | ships' weapons |
+| `fx/splash_L`, `_R`, `splash_shell_L`, `_R` | 7 cells of 64×64 | water thrown up on each side; yellow from shells and rockets |
+| `bg/sky`, `bg/sea` | 256×164 | behind every aircraft and every ship, whatever the terrain; repeats sideways |
 | `hud/strip_<army>_air_L`, `_R` | as `strip_` | HP strip of an aircraft, at the bottom |
 | `units/apc_<army>` | 64×72 | still, hull's top left corner at (0, 8) |
 | `units/artillery_<army>` | 8 cells of 64×64 | still, firing 1-7 |
@@ -71,9 +79,9 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `fx/tank_mg_up` | 2 cells of 16×16 | muzzle flash of a raised gun |
 | `fx/boom` | 13 cells of 64×64 | explosion 1-9, a shell's burst 1-2, a rocket's 1-2. Not mirrored: stored as on the screen |
 | `fx/mg_aim` | 4 cells of 16×16 | muzzle flash a b aiming up, a b aiming down |
-| `bg/<name>_rain`, `bg/<name>_snow` | 128×160 | every background in weather |
+| `bg/<name>_rain`, `bg/<name>_snow` | 128×164 | every background in weather |
 | `fx/mg` | 11 cells of 16×16 | flash a b, casing a b c end, hit 1a 1b 2a 2b, speck (8×8) |
-| `bg/<name>` | 128×160 | `plain`, `road`, each also with `_sea`, `_mountain`, `_city` (and `plain_road`); `wood`, `river`, `mountain`, `bridge`, `shoal`, `airport`, `port`, `base`, `silo`; `hq_<army>`; `city_<army>` and `city_neutral`, each also with `_b` (both units on a city) |
+| `bg/<name>` | 128×164 | `plain`, `road`, each also with `_sea`, `_mountain`, `_city` (and `plain_road`); `wood`, `river`, `mountain`, `bridge`, `shoal`, `airport`, `port`, `base`, `silo`; `hq_<army>`; `city_<army>` and `city_neutral`, each also with `_b` (both units on a city) |
 | `hud/strip_<army>_L`, `_R` | 120×30 | HP strip with a full bar, for each side, both drawn as on the left |
 | `face/<co>` | 48×16 | the CO's eyes; optional |
 | `hud/bar_empty` | the bar | the bar when empty |

@@ -19,8 +19,9 @@
  *
  *            optional: ammo (0 = the main weapon is empty, so a tank or mech uses its machine gun) and weapon (a key of WEAPONS, to decide it yourself)
  *
- * So far: ground units and aircraft, against each other. Ships aren't drawn yet.
+ *            and dived: true for a submerged sub, which only subs and cruisers can attack
  *
+ * All of Advance Wars 2's units are here. The units only AWBW has (Mega Tank, Piperunner, Black Boat, Black Bomb, Stealth, Carrier) are not.
  *
  * SOURCES
  *
@@ -76,6 +77,13 @@
  *   [p4_look_...]      the five nations' drawings of each    [p5_rain_copter] [p5_snow_copter]
  *   [p5_at_high_...]   each of them firing at infantry on a mountain
  *   [p5_rain_tanks] [p5_snow_tanks]
+ *   Ships:
+ *   [p4_far_battleship_...] [p5_battleship1_...] [p5_hp_battleship_N]   battleships firing
+ *   [p4_cruiser9_sub6] [p5_cruiser1_...] [p5_hp_cruiser_N]   cruisers' missiles at subs    [p4_cruiser0_bcopter6] [p5_cruiser2_...]   their gun at aircraft
+ *   [p4_sub6_...] [p5_sub1_...] [p5_hp_sub_N]   surfaced subs    [p5_dive_...]   submerged ones
+ *   [p5_hp_lander_N_def] and other names with _lander_   landers, only ever attacked
+ *   [p5_lost_cruiser] [p5_lost_sub] [p5_dive_lost] [p5_kill_sub] [p5_kill_cruiser] [p5_kill_lander] [p5_dive_kill]   destroyed
+ *   [p5_ship_9] [p5_ship_11] [p5_ship_13]   on a reef, in a port, on a shoal    [p5_dive_reef]
  *
  * The first nine, [p2_hp], [p3_nat], [p3_natriver], [p2_river_1_2], [p4_mech0_infantry0] those on mountains and nearly all those with vehicles or aircraft are the test set: tools/verify_scene.py compares every frame
  * with the cartridge's screenshots.
@@ -133,9 +141,16 @@
  *       32x16) [p5_hp_missiles_20]. We draw one whole missile.
  *   D27 Rotors turn 2 frames on, 2 off, starting anywhere in that rhythm. We start them at frame 0 (or 1 with battle.rotor, for comparing).
  *   D28 Bombers and transport copters were only recorded on the right as defenders. On the left they are assumed to be the mirror image. A truck's
- *       missiles at a transport copter weren't recorded: assumed to hit like those at a bomber.
+ *       missiles at a transport copter weren't recorded: assumed to hit like those at a bomber. A lander on the left is likewise the right one's mirror image.
  *   D29 Groups of 1 to 4 aircraft stand differently as attacker and defender. As with D18 we go by the role, not the side.
  *   D30 On the right, an air explosion leaves the screen after 7 frames, as on the cartridge.
+ *   D31 The waves around a ship start anywhere in their rhythm; recordings differ by a frame or two. We always start them the same way (battle.lap: the other, for comparing).
+ *       A submerged sub's start again at each volley, as recorded.
+ *   D32 A cruiser's missiles leave differently in an attack and in a counterattack, seen on the left and on the right: we go by the role. Their smoke goes by the side.
+ *   D33 Splashes: all five places were seen on both sides, but not every number of shots on every side. The missing ones use the same places in order. Yellow
+ *       splashes (shells and rockets) on the left, and a battleship attacking from the right, are assumed to be the mirror image.
+ *   D34 The cruiser's rack with two or three tubes empty and closed again wasn't recorded by itself: put together from the open and the closed drawings.
+ *   D35 No ship was recorded being destroyed by a cannon. Assumed: it drifts away without an explosion, as after every other weapon.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -326,8 +341,13 @@
     copter_missiles: { at: 66, boom: 130, count: 118, delay: 40 }, // [p4_bcopter6_tank9]
     jet: { at: 66, hit: 129, count: 118, delay: 40 }, // a fighter's missiles: they only explode when they destroy something [p4_fighter9_fighter9]
     bombs: { at: 65, boom: 131, count: 119, delay: 40 }, // one every 10 frames; they land 5 frames apart [p4_bomber9_tank9] [p5_lost_bomber]
+    // Ships. answer: when a counterattack with it is fired, if that isn't as much later as it lands: these go slower then
+    broadside: { at: 72, boom: 134, count: 132, delay: 25 }, // a battleship's shells land exactly like an artillery's [p4_far_battleship_tank]; never countered
+    torpedo: { at: 65, boom: 131, count: 119, delay: 40, answer: 97 }, // [p4_sub6_cruiser9] [p5_hp_sub_20]
+    cruise: { at: 68, boom: 128, count: 116, delay: 40, answer: 140 }, // a cruiser's missiles, only at subs [p4_cruiser9_sub6] [p5_hp_cruiser_20_def]
+    cruiser_gun: { at: 98, hit: 28, count: 26, delay: 25 }, // only at aircraft [p4_cruiser0_bcopter6]
   };
-  const GUNFIRE = new Set(["gun", "flak", "copter_gun"]), SALVO = new Set(["rockets", "missiles"]);
+  const GUNFIRE = new Set(["gun", "flak", "copter_gun", "cruiser_gun"]), SALVO = new Set(["rockets", "missiles"]);
   const SOLDIERS = new Set(["infantry", "mech"]);
   // main weapon; indirect: stands still from the start and neither gets nor gives a counterattack; gone: how long after an explosion starts the
   // vehicle disappears; hop: how high they bounce when something explodes, compared with everything else [p4_tank9_artillery9]
@@ -346,7 +366,14 @@
     fighter: { main: "jet", only: "air", air: true, gone: 2, hop: 1, box: [68, 64, 0, 0] },
     tcopter: { unarmed: true, air: true, gone: 60, hop: 1, aims: true, box: [128, 104, 48, 8] }, // these two sink out of sight: see sink()
     bomber: { main: "bombs", only: "ground", air: true, gone: 104, hop: 1, aims: true, box: [128, 128, 0, 0] },
+    // sea: one drawing at any HP, with waves of its own (at height `waves`, a new picture every `beat` frames). It stands still from the start while the sea goes by.
+    // level: the height it is hit at. steady: it never flashes [p4_far_battleship_battleship] [p5_lost_cruiser]
+    battleship: { main: "broadside", indirect: true, sea: true, gone: 999, hop: 0.5, aims: true, waves: 120, beat: 16, level: 80, steady: true },
+    cruiser: { main: "cruise", gun: "cruiser_gun", sea: true, gone: 999, hop: 0.5, aims: true, waves: 112, beat: 16, level: 72, steady: true },
+    lander: { unarmed: true, sea: true, gone: 999, hop: 0.5, aims: true, waves: 120, beat: 16, level: 80 },
+    sub: { main: "torpedo", sea: true, gone: 999, hop: 0.5, aims: true, waves: 112, beat: 10, level: 72 },
   };
+  const isShip = (unit) => !!(VEHICLES[unit] && VEHICLES[unit].sea);
   // One APC is drawn whatever its HP. The five shots hit it at places of their own, in this order, as if five vehicles stood there: point aimed at,
   // and the height rockets arrive at. Shells and rockets explode 4 px lower at the third. [p4_tank9_apc0] [p5_infantry2_apc_1] [p5_mech1_apc_2]
   // [p5_rockets1_apc_1] [p5_artillery1_apc_1]
@@ -359,6 +386,13 @@
     bomber: { spot: [-24, -18, 57], attacking: [-20, -18, 65], hit: [[-32, 48], [-32, 30], [-48, 56], [0, 18], [-16, -2]], boom: [[-32, 48], [-32, 30], [-48, 64], [0, 18], [-16, -2]],
       flight: [77, 29, 93, 13, 29], unseen: [1, 3] },
   };
+  // Ships. tip: where shots arrive, `lanes` above its level by turns. Water is thrown up at x and y (from its level) by shot; the last shot always lands at the
+  // fifth place [p5_hp_sub_20] [p5_sub1_sub_2] [p5_cruiser1_sub_3] [p5_dive_sub_3] [p5_lost_sub]. What isn't fired by a ship at a ship's height lands 8 px to the screen's left
+  // of that [p5_bomber1_sub_2] [p5_artillery1_sub_5] [p5_cruiser2_bomber_3].
+  const SHIP_HIT = { tip: 55, lanes: [0, -32], y: [0, 0, -4, 0, -4], x: { left: [39, 23, 7, 23, -1], right: [-17, 23, -41, 7, 39] } };
+  for (const u in VEHICLES) if (isShip(u)) AIMS[u] = { spot: [-33, 24], hit: Array(5).fill([SHIP_HIT.tip, VEHICLES[u].level - 8]) };
+  // Fired one by one: a battleship's barrels [p4_far_battleship_battleship], torpedoes [p4_sub6_lander0] [p5_lost_sub], and what a cruiser's missiles and their smoke move by [p4_cruiser9_sub6] [p4_sub6_cruiser9]
+  const BARRELS = [[75, 49], [70, 53], [66, 57], [50, 36], [56, 32]], TUBES = [0, 14, 24, 32, 40], RACK = [[0, 0], [-4, 2], [-8, 4], [0, 8], [-4, 10]], RACK_SMOKE = [[0, 0], [-4, 0], [-8, 2], [0, 6], [-4, 8]];
   // How a destroyed one sinks: [x, y] by frames since the frame before its last explosion. [p5_kill_tcopter] [p5_antiair1_tcopter_5] [p5_hp_bomber_20_def]
   // [p4_fighter9_bomber9]; an attacker also falls behind by 1 px a frame [p5_lost_bomber]
   const speedUp = (d, legs) => legs.reduce((sum, [from, to, v]) => sum + v * Math.max(0, Math.min(d, to) - from), 0), END = 999;
@@ -374,6 +408,10 @@
   function weaponOf(s, foe) { // D22
     if (s.weapon) return s.weapon;
     const v = VEHICLES[s.unit], up = flies(foe.unit), main = v && v.unarmed ? "none" : v ? v.main : s.unit === "mech" ? "bazooka" : null, spare = !v || v.gun;
+    if (v && v.sea && s.ammo === 0 && !(up && v.gun)) return "none"; // only a cruiser's gun never runs out
+    if (isShip(foe.unit) && (!main || /flak|missiles$/.test(main) && main !== "copter_missiles" || main === "jet" || main === "bazooka" || (s.ammo === 0 && !(v && v.sea)))) return "none"; // only big guns, bombs and other ships hit ships
+    if (foe.dived && !/torpedo|cruise/.test(main)) return "none";
+    if (v && v.sea) return main === "none" ? main : s.unit === "cruiser" ? (up ? "cruiser_gun" : foe.unit === "sub" ? main : "none") : up || (s.unit === "sub" && !isShip(foe.unit)) ? "none" : main;
     if (v && v.only && v.only !== (up ? "air" : "ground")) return "none";
     if (up && (v ? v.indirect && !v.only : false)) return "none"; // artillery and rockets
     if (!main || (spare && (s.ammo === 0 || SOLDIERS.has(foe.unit) || up))) return up && !/copter/.test(foe.unit) ? "none" : v && v.gun === "copter_gun" ? "copter_gun" : "gun";
@@ -413,6 +451,8 @@
     tank: muzzles([[17, -5], [24, -2], [24, -3], [26, -1], [24, -3]]), mdtank: muzzles([[15, -11], [23, -11], [24, -11], [25, -11], [24, -11]]), neotank: muzzles([[24, -9]]),
     recon: muzzles([[18, -10], [20, -5], [24, 1], [16, -6], [24, 1]]), antiair: muzzles([[19, 2], [19, 2], [19, 2], [21, 0], [19, 2]]),
   };
+  const run = (list, at) => list.map((dx, i) => { const [t, cell, dy] = at(i); return [t, cell, dx, dy]; });
+  const CRUISE = (i) => [i, i < 4 ? 0 : 2 - (i >> 2) % 2, i < 8 ? -i : 8 - 2 * i]; // a cruiser's missile climbs 1 px a frame, then 2
   // Effects that play once. Cells of w x h; x, y: from the thing they belong to; steps: [frame, cell, dx], a cell of -1 ends it.
   const CLIPS = {
     cannon: { w: 40, h: 16, x: -2, y: -3, steps: [[0, 0], [4, 1], [8, 2], [13, 3], [19, 4], [26, -1]] },
@@ -444,6 +484,18 @@
     bomb_out: { w: 16, h: 16, x: 60, y: 66, steps: Array.from({ length: 60 }, (_, u) => [u, u < 24 ? 0 : [1, 2, 3, 2, 3, 2][Math.floor((u - 24) / 6)], -u, speedUp(u, [[11, 27, 1], [27, 43, 2], [43, END, 3]])]) },
     bomb_down: { img: "bomb_out", w: 16, h: 16, x: 32, y: 66, steps: Array.from({ length: 70 }, (_, u) => [u, u < 34 ? 0 : [1, 2, 3, 2, 3, 2][Math.floor((u - 34) / 6)], 0, speedUp(u - 10, [[11, 27, 1], [27, 43, 2], [43, END, 3]])]) },
     bomb_in: { w: 16, h: 16, x: -7, y: -97, steps: [...[[0, 0], [1, 8], [2, 16], [3, 25], [7, 36], [9, 46], [11, 56], [13, 67], [13, 76], [15, 88]].map(([dx, dy], i) => [i, (i >> 2) % 2, dx, dy]), [10, -1]] },
+    // Ships' weapons. glass: dark, seen through. Crossing the line between the halves they are hidden by the other half's sea
+    torpedo_out: { img: "torpedo", w: 32, h: 16, x: 0, y: 0, upTo: 110, glass: true, steps: [[0, 0], ...run([1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 42, 45, 48, 52, 56, 60, 64, 68, 72, 76, 80, 85, 90, 95], (i) => [6 + i, Math.min(3, 1 + Math.floor(i / 6))]), [41, -1]] },
+    torpedo_back: { img: "torpedo", w: 32, h: 16, x: 0, y: 0, upTo: 121, glass: true, steps: [...run([0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 31, 34, 37, 40, 43, 46, 50, 54, 58, 62, 66, 70, 74, 78, 83, 88, 93, 98, 103], (i) => [i, Math.min(3, Math.floor(i / 6))]), [36, -1]] },
+    torpedo_in: { img: "torpedo", w: 32, h: 16, x: 61, y: 65, glass: true, steps: [...Array.from({ length: 10 }, (_, i) => [i, 3, -4 * i]), [10, -1]] },
+    cruise_out: { img: "cruise", w: 32, h: 16, x: 31, y: 67, steps: [...run([0, 2, 4, 6, 9, 12, 15, 18, 22, 26, 30, 34, 39, 44, 49, 54, 60, 66, 72], CRUISE), [19, -1]] },
+    cruise_answer: { img: "cruise", w: 32, h: 16, x: 34, y: 67, steps: [...run([0, 3, 6, 9, 12, 16, 20, 24, 28, 33, 38, 43, 48, 54, 60, 66, 72, 79, 86, 93, 100, 108, 116], CRUISE), [23, -1]] },
+    cruise_in: { w: 32, h: 16, x: 61, y: 11, steps: [...Array.from({ length: 10 }, (_, i) => [i, (i >> 2) % 2, -8 * i, 4 * i]), [10, -1]] },
+    cruise_back: { w: 32, h: 32, x: -9, y: 77, steps: [[0, 0], [4, 1, -2, -7], [8, 2, -2, -7], [12, 3, -2, -7], [18, 4, -2, -7], [24, -1]] },
+    cruise_front: { w: 32, h: 32, x: 28, y: 64, steps: [[4, 0], [8, 1], [12, 2], [18, -1]] },
+    broadside: { w: 32, h: 32, x: 0, y: 0, steps: [[0, 0], [6, 1, 3, -5], [12, -1]] },
+    broadside_smoke: { w: 32, h: 16, x: 6, y: 2, steps: [[12, 0], [18, 1], [24, 2], [30, -1]] },
+    cruiser_gun: { w: 16, h: 16, x: 0, y: 0, steps: [...Array.from({ length: 12 }, (_, i) => [4 * i - 1, i % 2 ? -1 : (i >> 1) % 2, i % 4 ? -2 : 0]), [47, -1]] },
     dust: { w: 32, h: 32, x: -31, y: 16, steps: [[50, 4], [53, 5], [57, 6], [61, 7], [65, -1]] },
   };
   // Explosions: [frame, cell, dx, dy], 64 x 64, blinking (D20). From cell 0 on they aren't mirrored, and drift to the screen's left on both
@@ -453,6 +505,8 @@
     rockets: [[0, 11, 0, -8], [4, 12, 0, -8], [7, 1, 0, -8], [9, 2, -1, -9], [16, 3, -3, -9], [23, 4, -3, -11], [30, 5, -4, -11], [37, 6, -4, -15], [44, 7, -6, -17], [51, 8, -7, -17], [60, -1]],
     // in the air (fx/boom_air) they don't blink, are mirrored on the right until they grow at frame 7, are left behind, 4 px a frame, and bounce with the aircraft [p5_lost_bcopter]
     air: Array.from({ length: 17 }, (_, i) => [i, i < 4 ? 0 : i < 7 ? 1 : i < 8 ? 2 : i < 12 ? 3 : i < 16 ? 4 : -1, -4 * i, i < 7 ? 0 : -8]),
+    // water thrown up at a ship (fx/splash)
+    splash: [[0, 0], [2, 1], [4, 2], [7, 3, 0, 16], [8, 4, 0, 16], [14, 5, 0, 16], [20, 6, 0, 16], [26, -1]],
     shell: [[8, 9, 0, -8], [12, 10, 0, -8], [18, 4, -3, -20], [26, 5, -4, -20], [34, 6, -6, -26], [42, 7, -7, -26], [50, 8, -9, -27], [58, -1]],
   };
   // Which figures flash with the one aimed at: the k-th entry goes with the k-th shot. D21 [p1_tank_tank] [p1_inf_tank] [p4_tank_hp_80] [_60]
@@ -473,6 +527,10 @@
   // [p4_far_rockets_infantry] [p5_hp_rockets_N] [p5_rockets1_apc_1] [p5_mech1_apc_2]. front: shots from front to back; behind: shots that drop
   // behind the units at frame `from`.
   function layers(weapon, k, foes, target, start) {
+    if (isShip(target)) { // water that the sea hides towards the end [p5_cruiser1_sub_3] [p5_bcopter1_battleship_3] [p5_bcopter1_cruiser_4] [p5_rockets1_sub_5]
+      const list = { cruise: [1, 3, 4], copter_missiles: target === "cruiser" ? [0, 3] : [1, 3], rockets: [1, 3, 4] }[weapon] || [];
+      return { behind: foes === 5 && list.includes(k), from: { cruise: 218, copter_missiles: 212 }[weapon] || start + 134 };
+    }
     const soft = target === "soldiers" || target === "apc", at = (list) => { const i = list.indexOf(k + 1); return i < 0 ? 9 : i; };
     if (weapon === "copter_missiles" && start === 66 && target !== "soldiers" && (target === "apc" ? k === 1 || k === 3 : k === 0 || k === 2)) return { rank: 0, from: 212, behind: true }; // [p4_bcopter6_tank9] [p5_bcopter1_apc_2]
     if (weapon === "bazooka" && target === "apc" && k < 4) return { rank: at([4, 1, 3, 2]), from: start + 114, behind: true };
@@ -511,8 +569,8 @@
 
   function planSide(name, s, attacking, foe) {
     const vehicle = VEHICLES[s.unit], single = !!vehicle && !!vehicle.aims, count = single ? (hp) => (hp > 0 ? 1 : 0) : figures;
-    const n = count(s.hp), lost = n - count(s.hpAfter), w = WEAPONS[foe.weapon] || WEAPONS.gun, own = WEAPONS[s.weapon] || WEAPONS.gun, late = foe.weapon === "shell" || foe.weapon === "rockets", gunfire = GUNFIRE.has(foe.weapon), bombed = foe.weapon === "copter_missiles" || foe.weapon === "bombs";
-    const incoming = attacking ? w.at + own.delay : w.at, start = attacking ? own.at : own.at + w.delay, air = !!vehicle && !!vehicle.air, big = single && AIMS[s.unit];
+    const n = count(s.hp), lost = n - count(s.hpAfter), w = WEAPONS[foe.weapon] || WEAPONS.gun, own = WEAPONS[s.weapon] || WEAPONS.gun, late = foe.weapon === "shell" || foe.weapon === "broadside" || foe.weapon === "rockets", gunfire = GUNFIRE.has(foe.weapon), bombed = foe.weapon === "copter_missiles" || foe.weapon === "bombs";
+    const incoming = attacking ? w.at + own.delay : w.at, start = attacking ? own.at : own.answer || own.at + w.delay, air = !!vehicle && !!vehicle.air, big = single && AIMS[s.unit], sea = !!vehicle && !!vehicle.sea;
     const foes = foe.shooters;
     // With an odd number of HP left and fewer shooters than targets, the first shooter aims at the one that would fall next, if up to one fell. Found by comparing every recorded
     // volley of bullets, on both sides [p5_bcopter2_recon_2] [p1_mech_tank] [p2_hp_70_100] [p5_hp_recon_80] [p2_hp_40_50]
@@ -522,8 +580,8 @@
     const hover = (f, t) => (!air || !spots[f] ? 0 : s.unit === "bomber" ? heave(spots[f][2], t) : bob(spots[f][2], t));
     // Where an aircraft is at frame t: entering, bobbing, jerking when hit, sinking
     const placeOf = (f, t) => {
-      const lost = falls[f] === undefined ? END : falls[f] - fallAfter, [sx, sy] = single && t >= lost ? sink(s.unit, t - lost + 1, attacking) : [0, 0], hit = (flashes[f] || []).find((v) => t >= v && t < v + FLASH.length);
-      return { x: spots[f][0] + (attacking && !single ? Math.min(0, t - 51) : 0) + sx + (hit === undefined ? 0 : FLASH[t - hit]), y: spots[f][1] + hover(f, t) + sy, pale: hit !== undefined, lost };
+      const lost = falls[f] === undefined ? END : falls[f] - fallAfter, [sx, sy] = sea ? [t > lost ? lost - t : 0, 0] : single && t >= lost ? sink(s.unit, t - lost + 1, attacking) : [0, 0], hit = (flashes[f] || []).find((v) => t >= v && t < v + FLASH.length);
+      return { x: spots[f][0] + (attacking && !single ? Math.min(0, t - 51) : 0) + sx + (hit === undefined || sea ? 0 : FLASH[t - hit]), y: spots[f][1] + hover(f, t) + sy, pale: hit !== undefined, lost };
     };
     const flash = (f, t) => (flashes[f] = flashes[f] || []).push(t); // where the k-th shot goes
     const falls = {}, hops = [], booms = [], flashes = {}, clips = [];
@@ -547,14 +605,25 @@
         falls[f] = at(k) + fallAfter;
         if (jet) boom(k, f);
       }
+    } else if (sea && blast && foes) { // water thrown up by every shot, 5 frames apart, whether or not the ship goes down
+      const from = foe.weapon, bySea = from === "torpedo" || from === "cruise", clip = { torpedo: "torpedo_in", cruise: "cruise_in", rockets: "salvo_in", copter_missiles: "cop_in", bombs: "bomb_in" }[from];
+      for (let k = 0; k < foes; k++) {
+        const t = incoming + w.boom + 5 * k, place = k === foes - 1 ? 4 : k, y = vehicle.level + SHIP_HIT.lanes[k % 2];
+        booms.push({ kind: "splash", lit: late, t, spot: [SHIP_HIT.x[name][place] + (bySea ? 0 : name === "right" ? 8 : -8), vehicle.level + SHIP_HIT.y[k]], ...layers(from, k, foes, s.unit, incoming) });
+        hops.push(t + 8);
+        if (clip) clips.push({ clip, t: t - 10, x: SHIP_HIT.tip, y: y - (from === "rockets" ? 21 : 0), depth: -1, hops: true });
+        if (from === "rockets") { for (const d of [1, 5, 9]) if (k === 0 || (k > 2 && d === 1)) flash(0, t + d); }
+        else if (!late) flash(0, t + 1);
+      }
+      if (lost) falls[0] = incoming + w.boom + 5 * (foes - 1) + fallAfter;
     } else if (blast && foes) { // one explosion per shot, 5 frames apart
       let order = blastOrder(name, n, digit(s.hpAfter), targets, who, bombed);
       if (who.some((f) => order.indexOf(f) >= foes || !order.includes(f))) order = [...who, ...order.filter((f) => !who.includes(f))];
       for (let k = 0; k < foes; k++) {
         const t = incoming + w.boom + 5 * k, f = single ? 0 : order[k], spot = single ? [big.hit[k][0], big.hit[k][1] + (late && k === 2 ? 4 : 0)] : f !== undefined ? spots[f] : (vehicle ? VEHICLE_FORMATION : FORMATION)[5][SPARE[Math.max(0, k - (n === 2 ? 2 : 1)) % 5]];
-        booms.push({ kind: late ? foe.weapon : "kill", t, spot: bombed && !vehicle ? [spot[0] + (name === "right" ? 8 : 0), spot[1] - 16] : spot, // [p5_bomber1_infantry_2]
+        booms.push({ kind: foe.weapon === "broadside" ? "shell" : late ? foe.weapon : "kill", t, spot: bombed && !vehicle ? [spot[0] + (name === "right" ? 8 : 0), spot[1] - 16] : spot, // [p5_bomber1_infantry_2]
           ...layers(foe.weapon, k, foes, vehicle ? s.unit : "soldiers", incoming) });
-        if (who.includes(f)) falls[f] = t + (vehicle ? fallAfter : bombed ? 0 : foe.weapon === "shell" ? 8 : fallAfter); // bombs: at once [p5_bomber1_infantry_2]
+        if (who.includes(f)) falls[f] = t + (vehicle ? fallAfter : bombed ? 0 : foe.weapon !== "rockets" && late ? 8 : fallAfter); // bombs: at once [p5_bomber1_infantry_2]
         hops.push(t + (late ? 8 : 0));
         if (foe.weapon === "rockets") {
           const lit = single ? 0 : (ROCKET_FLASH[n] || [])[k];
@@ -579,7 +648,7 @@
         // a cannon's hit destroys at once, machine gun fire 9 frames later, as with soldiers [p5_antiair1_antiair_1] [p4_recon0_recon0]
         const k = Math.min(lastShooter(f), Math.max(0, foes - 1)), t = incoming + w.hit + 1 + 5 * k + (vehicle && gunfire ? 9 : 0);
         falls[f] = t + fallAfter;
-        if (vehicle) { hops.push(t); booms.push(air ? { kind: "air", t, f, spot: single ? big.boom[4] : spots[f] } : { kind: "kill", t, spot: single ? aimAt(k) : spots[f], of: f }); }
+        if (sea) hops.push(t + 8); else if (vehicle) { hops.push(t); booms.push(air ? { kind: "air", t, f, spot: single ? big.boom[4] : spots[f] } : { kind: "kill", t, spot: single ? aimAt(k) : spots[f], of: f }); }
       }
       if (vehicle) for (let k = 0; k < foes; k++) {
         const aimed = aimedAt(k), at = aimAt(k), also = (SPLASH[name][n] || [])[k], t = incoming + w.hit + 5 * k;
@@ -589,10 +658,10 @@
           if (!gunfire) times.push(t);
           else for (let i = times.length, from = i ? times[0] : t; i < (f === aimed ? 12 : 2); i++) times.push(from + 4 * i);
         }
-        if (foe.weapon === "cannon") clips.push({ clip: "cannon_hit", t, x: at[0] + (attacking ? 15 : 16), y: at[1] + (single && k === 2 ? 32 : CANNON_Y[k]), depth: at[1] + (single ? 100 : 13) });
+        if (foe.weapon === "cannon") clips.push({ clip: "cannon_hit", t, x: at[0] + (attacking ? 15 : 16), y: at[1] + (single && k === 2 ? 32 : CANNON_Y[k]), depth: at[1] + (single ? 100 : 13), ...(sea && { from: incoming + 27 + 5 * (foes - 1) }) }); // on a ship they stay behind the sea until the last shot lands [p5_tank1_battleship_2]
       }
     }
-    for (const f in flashes) flashes[f] = spaced(flashes[f], 4);
+    for (const f in flashes) flashes[f] = vehicle && vehicle.steady ? [] : spaced(flashes[f], 4);
     if (air && single && lost) for (const [d, dx, dy] of WRECK[s.unit][name] || WRECK[s.unit].left) {
       const t = falls[0] - fallAfter + d, body = placeOf(0, t);
       booms.push({ kind: "wreck", t, spot: [(d === 1 ? spots[0][0] : body.x) + dx, body.y + dy] });
@@ -606,7 +675,22 @@
     const order = (SHOOT[name][n] || []).filter((f) => attacking || !(f in falls));
     const fireAt = {};
     if (shoots) order.forEach((f, k) => { fireAt[f] = start + SHOOTER_EVERY * k; });
-    const damage = s.hp - s.hpAfter, shift = attacking && !indirect(s) && !air ? 9 : 0;
+    const damage = s.hp - s.hpAfter, shift = attacking && !indirect(s) && !air && !sea ? 9 : 0, kicks = [];
+    // The defender's shots stay hidden behind its sea until the attacker has finished firing [p4_sub6_cruiser9] [p5_cruiser1_sub_3] [p5_hp_sub_20]
+    const quiet = attacking ? 0 : foe.weapon === "torpedo" ? w.at + TUBES[foes - 1] + 42 : foe.weapon === "cruise" ? w.at + 6 * foes + 18 : 0;
+    if (sea && shoots) for (let k = 0; k < s.shooters; k++) { // a ship fires as often as a group of its HP would
+      // Newer smoke and flashes aren't always in front: they take whatever sprites are free. depth: the order seen with five shots
+      const add = (clip, t, [x, y], more = 0) => clips.push({ clip, t, x, y, depth: 1 + [3, 5, 1, 4, 5][k] / 10 + more, from: quiet });
+      if (s.weapon === "broadside") { const t = start + 13 + 12 * k; add("broadside", t, BARRELS[k], -3); add("broadside_smoke", t, BARRELS[k], -3); kicks.push(t + 8); }
+      if (s.weapon === "torpedo") add(attacking ? "torpedo_out" : "torpedo_back", start + TUBES[k], k % 2 ? [66, 113] : [14, 141], -3);
+      if (s.weapon === "cruise") { // the smoke steps the same way on the screen on both sides
+        const t = start + 6 * k, [x, y] = RACK_SMOKE[k], smoke = name === "right" ? [-4 - x, y] : [x, y];
+        const under = k === 2 ? -2 : 0; // the third leaves behind the whole ship
+        add("cruise_back", t, smoke, under); add("cruise_front", t, smoke, under + 0.02); add(attacking ? "cruise_out" : "cruise_answer", t + 4, RACK[k], under - 0.02); clips[clips.length - 1].shakes = true;
+        kicks.push(t + 6);
+      }
+      if (s.weapon === "cruiser_gun" && k === 0) add("cruiser_gun", start, [attacking ? 65 : 69, 77]);
+    }
     for (const f in fireAt) {
       const add = (clip, [x, y] = [0, 0]) => clips.push({ clip, t: fireAt[f], x: spots[f][0] - shift + x, y: spots[f][1] + hover(f, fireAt[f]) + y, depth: spots[f][1] + (air ? 0.5 : 12) });
       if (s.weapon === "cannon") add(vehicle.heavy ? "cannon_heavy" : "cannon", VEHICLE_MUZZLE[s.unit].cannon[artOf(s.army)]);
@@ -620,11 +704,11 @@
     // A launch shakes the rockets' own side too, from 2 frames before the first
     if (SALVO.has(s.weapon)) for (const f in fireAt) hops.push(fireAt[f] - 2);
     const inPlace = { ...s, name, attacking, n, vehicle, shift, aim: GUNFIRE.has(s.weapon) ? aimOf(s, foe) : "level", spots, falls, fireAt, damage, single, air, hover, placeOf, order, unseen: (single && big.unseen) || [] };
-    return { ...inPlace, frames: countFrames(damage), countAt: incoming + w.count, incoming, aims: Array.from({ length: n ? foes : 0 }, (_, k) => aimAt(k)), foes, volley: incoming + (w.hit ? w.hit + 5 * (foes - 1) : 113), foeWeapon: foe.weapon, foeVehicle: !!VEHICLES[foe.unit], hops: spaced(hops, 10), booms, flashes, clips };
+    return { ...inPlace, frames: countFrames(damage), countAt: incoming + w.count, incoming, aims: Array.from({ length: n ? foes : 0 }, (_, k) => aimAt(k)), foes, volley: incoming + (w.hit ? w.hit + 5 * (foes - 1) : 113), foeWeapon: foe.weapon, foeVehicle: !!VEHICLES[foe.unit], hops: [...spaced(hops, 10), ...kicks], sea, start, shooters: s.shooters, booms, flashes, clips };
   }
 
-  // Aircraft are over the clouds wherever they are, without defence stars
-  const inSky = (s) => (flies(s.unit) ? { ...s, bg: "sky", stars: s.stars === null || s.stars === undefined ? s.stars : 0 } : s);
+  // Aircraft are over the clouds wherever they are, without defence stars. Ships are at sea, also on a reef, in a port or on a shoal [p5_ship_9] [p5_ship_11] [p5_ship_13]
+  const inSky = (s) => (isShip(s.unit) ? { ...s, bg: "sea" } : flies(s.unit) ? { ...s, bg: "sky", stars: s.stars === null || s.stars === undefined ? s.stars : 0 } : s);
 
   function plan(b) {
     const attL = b.attacker === "left", side = { left: inSky(b.left), right: inSky(b.right) };
@@ -635,7 +719,7 @@
     const a = { ...att, weapon: arms.a, shooters: figures(att.hp) }, d = { ...def, weapon: arms.d, shooters: counter ? figures(def.hpAfter) : 0 };
     const pa = planSide(attL ? "left" : "right", a, true, d), pd = planSide(attL ? "right" : "left", d, false, a);
     const [bgL, bgR] = pictures(b);
-    return { odd: b.odd, left: { ...(attL ? pa : pd), rotor: b.rotor, picture: bgL }, right: { ...(attL ? pd : pa), rotor: b.rotor, picture: bgR } };
+    return { odd: b.odd, left: { ...(attL ? pa : pd), rotor: b.rotor, lap: b.lap, picture: bgL }, right: { ...(attL ? pd : pa), rotor: b.rotor, lap: b.lap, picture: bgR } };
   }
   // Some backgrounds have a second picture, used on the right: city beside city, whoever owns them [p3_both], mountain beside mountain
   // [p5_high_high], and wood beside mountain [p2_bg_03_04] [p5_rain] [p5_snow]. D12
@@ -680,18 +764,24 @@
 
   function sprites(s, t) {
     if (t < 1) return [];
-    const out = [], dx = s.air ? (s.attacking && !s.single ? Math.min(0, t - 51) : 0) : s.attacking && s.shift ? -9 - enter(t) : 0; // aircraft arrive 1 px a frame
+    const out = [], dx = s.sea ? 0 : s.air ? (s.attacking && !s.single ? Math.min(0, t - 51) : 0) : s.attacking && s.shift ? -9 - enter(t) : 0; // aircraft arrive 1 px a frame
     if (s.air) aircraft(s, t, out);
+    else if (s.sea) ship(s, t, out);
     else (s.vehicle ? vehicles : soldiers)(s, t, dx, out);
     incoming(s, t, dx, out);
     for (const c of s.clips) {
       const def = CLIPS[c.clip], st = cellOf(def.steps, t - c.t);
-      if (st && c.x + def.x + (st[2] || 0) <= (def.upTo || W)) out.push({ img: `fx/${def.img || c.clip}`, sx: st[1] * def.w, w: def.w, h: def.h, x: c.x + def.x + (st[2] || 0), y: c.y + def.y + (st[3] || 0) + (c.hops ? hopAt(s, t) >> 1 : c.shakes ? hopAt(s, t) : 0), depth: c.depth });
+      if (st && !(t < c.from) && c.x + def.x + (st[2] || 0) <= (def.upTo || W)) out.push({ img: `fx/${def.img || c.clip}`, sx: st[1] * def.w, w: def.w, h: def.h, x: c.x + def.x + (st[2] || 0), y: c.y + def.y + (st[3] || 0) + (c.hops ? (s.sea ? jumpAt(s, t) : hopAt(s, t)) >> 1 : c.shakes ? hopAt(s, t) : 0), depth: c.depth, glass: def.glass });
     }
     // Explosions are in front of everything until the last shots of the volley land, then behind the vehicle they are at (sprite priorities
     // in [p1_mech_tank] [p4_tank_4_5]); shells' stay in front
     for (const b of s.booms) {
       const u = t - b.t, st = cellOf(BOOM[b.kind] || [], u);
+      if (b.kind === "splash" && b.behind && t >= b.from) continue; // the sea is in front of it by then
+      if (b.kind === "splash") { // counted from the screen's left on both sides, and never mirrored
+        if (st) out.push({ img: `fx/splash_${b.lit ? "shell_" : ""}${s.name === "right" ? "R" : "L"}`, sx: st[1] * 64, w: 64, h: 64, x: s.name === "right" ? W - 64 - b.spot[0] : b.spot[0], y: b.spot[1] + (st[3] || 0), depth: 300, blink: true, raw: true });
+        continue;
+      }
       if (b.kind === "wreck") {
         if (u >= 0 && u < 16) out.push({ img: "fx/wreck", sx: (u >> 2) * 32, w: 32, h: 32, x: b.spot[0] - 4 * u, y: b.spot[1] + jumpAt(s, t), depth: 301 });
         continue;
@@ -758,6 +848,35 @@
       const hit = (s.flashes[f] || []).find((h) => t >= h && t < h + FLASH.length), pale = hit !== undefined;
       out.push({ img, sx: cell * bw, w: bw, h: bh, x: x + back + (pale ? FLASH[t - hit] : 0) - bx, y: y0 + hop - by, depth: y0, pale });
     });
+  }
+
+  // Which of a ship's waves: D31. A submerged sub's start again when it "drives", fires and is destroyed, by the recordings
+  function wave(s, t) {
+    const lost = s.falls[0] === undefined ? END : s.falls[0] - s.vehicle.gone, beat = s.vehicle.beat;
+    if (!s.dived) return Math.floor((t - (s.lap ? beat === 16 : beat === 10)) / beat) & 3;
+    const several = s.shooters > 1, again = s.start + 6, last = RUN_AT + 5 * (s.shooters - 1);
+    if (t >= lost) return Math.floor((t - lost) / 10) & 3;
+    if (several && t >= (s.attacking ? again : again + 8)) return Math.floor((t - (s.attacking ? again : again + 8)) / 10) & 3;
+    if (s.attacking && t >= RUN_AT) return t < last ? 0 : Math.floor((t - last) / 10) & 3;
+    return Math.floor(t / 10) & 3;
+  }
+  // The hull's picture: a battleship's barrels jerk back one after another, a cruiser's rack opens and empties [p4_cruiser9_sub6], its gun jerks
+  function hullCell(s, t) {
+    const u = t - s.start;
+    if (!s.shooters || u < -2) return 0;
+    if (s.weapon === "broadside") { const v = u - 12, k = Math.floor(v / 12); return v < 0 || v > 12 * s.shooters || k > 4 ? 0 : k + 1; }
+    if (s.weapon === "cruise") { const k = Math.floor((u + 1) / 6); return u < -1 ? 0 : k < s.shooters ? 1 + k : 5 + s.shooters; }
+    if (s.weapon === "cruiser_gun") return u < 46 && (u + 2) % 8 < 4 ? 11 : 0;
+    return 0;
+  }
+  function ship(s, t, out) {
+    const nation = artOf(s.army), { x, pale } = s.placeOf(0, t), hop = hopAt(s, t), put = (img, cell, w, h, y, more) => out.push({ img, sx: cell * w, w, h, x, y: y + hop, depth: 0, pale, ...more });
+    if (s.dived) return put(`units/sub_dive_${nation}`, wave(s, t), 64, 64, 80, { x: x + 16 });
+    // The waves lag a frame behind the hull's flashes from bombs [p5_bomber1_lander_5], and are a pixel ahead when anything else has sunk it [p5_kill_sub] [p5_battleship1_lander_5]
+    const cell = hullCell(s, t), bombed = s.foeWeapon === "bombs", ahead = !bombed && x < s.spots[0][0] ? 1 : 0;
+    put(`units/${s.unit}_${nation}`, cell, 128, 96, 24);
+    if (s.weapon === "cruise") put(`units/${s.unit}_${nation}`, cell, 128, 96, 24, { shown: 80, depth: 2 }); // missiles leave from behind the bridge but in front of the bow
+    put(`units/${s.unit}_waves_${nation}`, wave(s, t), 128, 32, s.vehicle.waves, { x: x - ahead, pale: bombed ? s.placeOf(0, t - 1).pale : pale });
   }
 
   // Bombers and transport copters, or up to five fighters or copters
@@ -829,7 +948,8 @@
   // Copy part of an image into one half. x is in left-side terms; the right half is the mirror image.
   // plain: x is a real screen column and nothing is mirrored. pale: each 5-bit colour goes halfway to white, as in the palettes the cartridge
   // swaps in when a vehicle is hit [p1_tank_tank]. half: mixed evenly with what is behind it.
-  function blit(px, side, img, sx, sy, w, h, x, y, plain, pale, half) {
+  // glass: 15/16 of it and 10/16 of what is behind, as the cartridge blends [p4_sub6_cruiser9].
+  function blit(px, side, img, sx, sy, w, h, x, y, plain, pale, half, glass) {
     if (!img) return;
     const src = img.data, right = side === "right";
     for (let j = 0; j < h; j++) {
@@ -845,7 +965,7 @@
         for (let c = 0; c < 3; c++) {
           let v = src[p + c];
           if (pale) { v = ((v >> 3) + 31) >> 1; v = (v << 3) | (v >> 2); }
-          px[q + c] = half ? (px[q + c] + v) >> 1 : v;
+          px[q + c] = glass ? Math.min(255, (v * 15 + px[q + c] * 10) >> 4) : half ? (px[q + c] + v) >> 1 : v;
         }
       }
     }
@@ -876,9 +996,9 @@
     if (evy >= 16) return px;
     for (const s of [p.left, p.right]) {
       // The sky slides past until the closing fade and repeats after 256 px [p4_fighter9_fighter9]
-      const bg = art[`bg/${s.picture}`], wide = s.air ? 256 : 128, x = s.air ? -Math.min(151, Math.max(0, (t - 14) >> 1)) - (s.name === "right" ? 16 : 0) : s.shift ? -scroll(t) : 0, jump = jumpAt(s, t);
-      for (const y of jump < 0 ? [0, jump / 2] : [jump / 2]) for (const again of s.air ? [0, wide] : [0]) blit(px, s.name, bg, 0, 0, wide, H, x + again, y); // the first fills the rows uncovered below
-      for (const o of sprites(s, t)) if (soft || !o.blink || t % 2 === (p.odd ? 1 : 0)) blit(px, s.name, art[o.img], o.sx, 0, o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink);
+      const bg = art[`bg/${s.picture}`], far = s.air || s.sea, wide = far ? 256 : 128, x = far ? -Math.min(151, Math.max(0, (t - 14) >> 1)) - (s.name === "right" ? 16 : 0) : s.shift ? -scroll(t) : 0, jump = jumpAt(s, t);
+      for (const y of jump < 0 ? [0, jump / 2] : [jump / 2]) for (const again of far ? [0, wide] : [0]) blit(px, s.name, bg, 0, 0, wide, bg ? bg.height : 0, x + again, y); // the first fills the rows uncovered below
+      for (const o of sprites(s, t)) if (soft || !o.blink || t % 2 === (p.odd ? 1 : 0)) blit(px, s.name, art[o.img], o.sx, 0, o.shown || o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink, o.glass);
       drawStrip(px, s, art, t);
     }
     if (evy) for (let i = 0; i < px.length; i++) if ((i & 3) !== 3) px[i] -= (px[i] * evy) >> 4;
@@ -890,7 +1010,8 @@
     const out = new Set(["hud/bar_empty", "hud/digits", "hud/stars_L", "hud/stars_R"]);
     const p = plan(b), bgs = pictures(b);
     [p.left, p.right].forEach((s, i) => {
-      if (s.air) {
+      if (s.sea) for (const part of s.dived ? ["_dive"] : ["", "_waves"]) out.add(`units/${s.unit}${part}_${artOf(s.army)}`);
+      else if (s.air) {
         out.add(`units/${s.unit}_${artOf(s.army)}`);
         if (s.weapon === "copter_gun") { out.add("fx/tank_mg"); if (s.aim === "up") out.add(`units/${s.unit}_${artOf(s.army)}_up`); }
       } else if (s.vehicle) {
@@ -907,7 +1028,7 @@
       }
       if (GUNFIRE.has(s.foeWeapon)) out.add("fx/mg");
       for (const c of s.clips) out.add(`fx/${CLIPS[c.clip].img || c.clip}`);
-      for (const b of s.booms) out.add(b.kind === "air" ? "fx/boom_air" : b.kind === "wreck" ? "fx/wreck" : "fx/boom");
+      for (const b of s.booms) out.add(b.kind === "air" ? "fx/boom_air" : b.kind === "wreck" ? "fx/wreck" : b.kind === "splash" ? `fx/splash_${b.lit ? "shell_" : ""}${"LR"[i]}` : "fx/boom");
       if (s.booms.some((x) => x.kind === "shell")) out.add("fx/shell");
       out.add(`bg/${bgs[i]}`); out.add(stripOf(s, "LR"[i]));
       if (s.co && s.co !== "none") out.add(`face/${s.co}`);
@@ -945,5 +1066,5 @@
     return stop;
   }
 
-  return { VERSION, W, H, FPS, FRAMES, attackerSide, battle, background, needs, problem, plan, draw, play, figures, flies };
+  return { VERSION, W, H, FPS, FRAMES, attackerSide, battle, background, needs, problem, plan, draw, play, figures, flies, sails: isShip };
 });

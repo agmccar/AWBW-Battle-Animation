@@ -78,7 +78,9 @@ def recorded(name, bgs=("plain", "plain"), stars=(1, 1)):
             s["army"] = _ARMY[int(e["army"])]
         if "co" in e:
             s["co"] = _CO[int(e["co"])]
-        if e.get("ammo") == "0":
+        if re.search(rf"\b{role} [^;]*\bdived", edits):
+            s["dived"] = True
+        if e.get("ammo") == "0" and e.get("type") != "cruiser":
             s["ammo"] = 0
         sides.append(s)
     return from_ram(name, *sides, *bgs, stars)
@@ -119,6 +121,22 @@ for _p in ("p1_bcopter_inf", "p4_antiair9_bcopter6", "p4_bcopter*", "p4_bomber9_
             BATTLES[_n]["weather"] = _n.split("_")[1]
 
 
+# Ships: the open sea, wherever they are; only in a port do they have stars
+_SHIPS = {"battleship", "cruiser", "lander", "sub"}
+_INLAND = {"tank", "mdtank", "neotank", "artillery", "rockets", "apc"}
+for _d in sorted((ROOT / "captures").glob("p[45]_*")):
+    if "_look_" not in _d.name and _d.name not in BATTLES and not re.search("rain|snow", _d.name) and any(u in (_d / "meta.json").read_text() for u in ("type=battleship", "type=cruiser", "type=lander", "type=sub")):
+        _b = recorded(_d.name, stars=(1, 1))
+        for _k in ("left", "right"):
+            if _b[_k]["unit"] in _SHIPS:
+                _b[_k]["stars"] = 3 if _d.name == "p5_ship_11" and _k == "right" else 0
+            elif _b[_k]["unit"] in _INLAND and not _d.name.startswith(("p5_battleship1", "p4_far_battleship")):
+                _b[_k]["bg"] = "plain_sea"
+            elif _d.name == "p5_at_high_battleship1":
+                _b[_k].update(bg="mountain", stars=4)
+        BATTLES[_d.name] = _b
+
+
 START = [5, 8, 9, 10, 11, 18, 30, 31, 32, 33]
 
 
@@ -138,8 +156,10 @@ def main():
                 (Path(tmp) / "b.json").write_text(json.dumps({str(i): b for i, b in enumerate(battles)}))
                 subprocess.run(["node", str(ROOT / "tools/scene_frames.mjs"), f"{tmp}/b.json", tmp], check=True)
                 return [np.fromfile(f"{tmp}/{i}.rgb", np.uint8).reshape(-1, 160, 240, 3) for i in range(len(battles))]
-        copter = any("copter" in jobs[n][s]["unit"] for s in ("left", "right"))
-        early = render(*({**jobs[n], "only": START, "rotor": r} for r in ((False, True) if copter else (False,))))
+        # So do the waves around ships.
+        units = {jobs[n][s]["unit"] for s in ("left", "right")}
+        rhythms = [{"rotor": r, "lap": w} for r in ((False, True) if units & {"bcopter", "tcopter"} else (False,)) for w in ((False, True) if units & _SHIPS else (False,))]
+        early = render(*({**jobs[n], "only": START, **r} for r in rhythms))
         cap = ROOT / "captures" / n
         shots = {}
         get = lambda i: shots.setdefault(i, None) if shots.get(i) is not None else shots.update(
@@ -147,8 +167,8 @@ def main():
         diff = lambda a, b: int((np.maximum(a, b) - np.minimum(a, b) > 8).any(-1).sum())  # stays in bytes: 8 times less to move
         # captures start a frame or two apart: take the offset that fits the entrance best
         t0 = min(range(49, 59), key=lambda o: sum(diff(img, get(o + t)) for t, img in zip(START, early[0])))
-        rotor = len(early) > 1 and sum(diff(img, get(t0 + t)) for t, img in zip(START, early[1])) < sum(diff(img, get(t0 + t)) for t, img in zip(START, early[0]))
-        ours, late = render({**jobs[n], "rotor": bool(rotor)}, {**jobs[n], "rotor": bool(rotor), "odd": True, "only": list(range(100, 334))})
+        rhythm = rhythms[int(np.argmin([sum(diff(img, get(t0 + t)) for t, img in zip(START, e)) for e in early]))]
+        ours, late = render({**jobs[n], **rhythm}, {**jobs[n], **rhythm, "odd": True, "only": list(range(100, 334))})
         odd = np.concatenate([ours[:100], late])  # nothing has exploded by frame 100
         misses = lambda t, img: diff(img[t], get(t0 + t))
         bad = np.array([misses(t, ours) for t in range(len(ours))])

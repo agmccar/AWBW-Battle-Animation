@@ -462,13 +462,23 @@ So the counterattack's start seems to depend on the *attacker's* weapon. With th
 - Checked: `verify_scene.py`, 233 battles, all within its 99.5 % limit, mean 99.9 %.
 - New art files, so the art has to be imported again.
 
+**Ships** (2026-12-30): battleship, cruiser, lander, sub and submerged sub, and everything that can attack them.
+- They are always on the open sea, also on a reef, in a port or on a shoal (the stars are the tile's). The sea scrolls like the sky; waves around the hull have 4 pictures.
+- One big drawing at any HP, five shots at places of their own. Hits throw up water; battleships and cruisers never flash. Destroyed ships drift back; nothing explodes.
+- A battleship, a cruiser's missiles and torpedoes fire one shot at a time, up to five; torpedoes and missiles leave later in a counterattack.
+- The cartridge hides some splashes and a counterattack's missiles behind the sea; so do we.
+- A submerged sub shows its periscope only. The userscript reads `units_sub_dive`.
+- Assumptions: D31 to D35. All of AW2's units are now in the engine.
+- Checked: `verify_scene.py`, 313 battles, all within its 99.5 % limit, mean 99.9 %; `verify_scenery.py` 167 of 167; mock page 226 of 226.
+- New art files, so the art has to be imported again.
+
 **Next**
 0. ☑ `phase4()` in `tools/capture_battle.lua`: 97 recordings, slot 2, in a leaner format (RAM only as far as needed).
    ☑ `phase5()`: the gaps in `ANIMATIONS.md`, 297 recordings, slots 2, 7 and 8. The list is `tools/capture_jobs.lua`, made by `python3 tools/coverage.py --jobs`.
-   ☑ The engine for tank, artillery and the mech's bazooka. ☑ The other ground vehicles. ☑ Aircraft, with missile trucks firing. ☐ Then sea and the submerged sub.
+   ☑ The engine for tank, artillery and the mech's bazooka. ☑ The other ground vehicles. ☑ Aircraft, with missile trucks firing. ☑ Ships and the submerged sub.
 1. ☑ Try it on the real site (author, 2026-12-30: works).
-2. ☐ Record `phase2()` in `tools/capture_battle.lua`: 97 recordings from save slots 2 and 4. All five armies attacking, defending and in a river; facing in
+2. ☑ Record `phase2()` in `tools/capture_battle.lua`: 97 recordings from save slots 2 and 4. All five armies attacking, defending and in a river; facing in
    the same column (D1, D2); 17 HP pairs for the `guess` entries (D6); backgrounds with and without a city nearby (D11); CO faces. Weather is not covered.
    ☑ recorded. ☑ `phase3()` too.
    ☑ Added to `build_assets.py`, the engine and the checks. ☑ Nell's face.
-3. Vehicles, then air, then sea.
+3. ☑ Vehicles, then air, then sea.

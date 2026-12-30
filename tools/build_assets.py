@@ -19,9 +19,12 @@ Everything is stored as it looks on the LEFT side of the screen; the renderer mi
   units/artillery_<army>.png the same: still, firing 1-7; artillery_crew_, rockets_crew_<army>.png is the soldier beside them, 32x32
   units/bcopter_<army>.png   72x72 with the body at (0, 6): body, moving rotor (drawn over it every other 2 frames), body firing; ..._up.png firing at aircraft and mountains
   units/fighter_<army>.png   68x64: with missiles, without, propeller (Yellow Comet only);  bomber_<army>.png 128x128;  tcopter_<army>.png 128x104 with the body at (48, 8), rotor in two positions
+  units/<ship>_<army>.png    a ship without its waves, 128x96 from (-33, 24): battleship still, firing 1-5; cruiser still, rack open 1-5, closed after 1-5 shots, gun firing; lander; sub
+  units/<ship>_waves_<army>.png  the waves around it, 128x32, four pictures;  units/sub_dive_<army>.png a submerged sub, 64x64, four pictures
+  fx/splash_L/_R.png         water thrown up, 64x64, seven pictures for each side;  splash_shell_L/_R.png the same lit by a shell or rocket
   fx/...                     CLIPS below, and the explosions (boom, boom_air, shell, wreck)
   fx/mg.png                  16x16 cells: flash a b, casing a b c end, hit 1a 1b 2a 2b, speck (8x8)
-  bg/<name>.png              128x160 (the camera slides by up to 9 px); bg/sky.png is 256x160 and repeats
+  bg/<name>.png              128x164 (the camera slides by up to 9 px, and bounces by up to 4); bg/sky.png and bg/sea.png are 256x164 and repeat
   hud/strip_<army>_air_L/R.png   the strip of an aircraft, at the bottom of the screen
   hud/strip_<army>_L/R.png   the strip with a full bar and no face, for each side
   face/<co>.png              the CO's eyes, 48x16
@@ -83,14 +86,50 @@ class Cap(Full):
             raise SystemExit(f"{self.dir}: no aircraft at {at} t={t}")
         return out
 
+    def ship(self, t, side, waves, box):
+        """A ship's hull, or the waves around it (the sprites from row 112 down), as seen on the left. box: (x, y, w, h)."""
+        out = np.zeros((box[3], box[2], 4), np.uint8)
+        for s in reversed(decode_oam(self.oam[self.t0 + t])):
+            if s["bank"] in ((0, 1) if side == "L" else (4, 5)) and not s["double"] and (waves is None or (s["y"] >= 112) == waves):
+                self.paste(out, t, s, side, box[0], box[1])
+        if not out[..., 3].any():
+            raise SystemExit(f"{self.dir}: no ship at t={t}")
+        return out
+
+    def splash(self, t, x, y, bank, colours=None):
+        """Water thrown up, as on the screen. colours: (capture, t, bank) to take them from elsewhere."""
+        i = self.t0 + t
+        for s in decode_oam(self.oam[i]):
+            if s["double"] and (s["x"], s["y"], s["bank"]) == (x, y, bank):
+                idx = sprite_indices(s, self.vram_for(i), True)
+                c, ct, cb = colours or (self, t, bank)
+                return np.dstack([bgr555_to_rgb(c.pal[c.t0 + ct])[256 + cb * 16 + idx], np.where(idx, 255, 0).astype(np.uint8)])
+        raise SystemExit(f"{self.dir}: no splash at {x},{y} t={t}")
+
+    def ground(self, t, n):
+        """A background with its scroll undone, and 4 rows more than the screen: they show when it bounces."""
+        i, io = self.t0 + t, self.io
+        self.io = io.copy()
+        self.io[i, (0x10 + 4 * n) // 2] = 0
+        top = self.layer(t, n)[..., :3]
+        self.io[i, (0x12 + 4 * n) // 2] = 4
+        whole = np.vstack([top, self.layer(t, n)[-4:, :, :3]])
+        self.io = io
+        return whole
+
     def sky(self, n):
-        """The whole sky, 256 px wide, as seen on the left."""
+        """The whole sky (or the sea), 256 px wide, as seen on the left, and 4 rows more than the screen: they show when it bounces."""
         i, io, parts = self.t0 + 60, self.io, []
         for x in (0, 16):
             self.io = io.copy()
             self.io[i, (0x10 + 4 * n) // 2] = x
             k, _ = text_layer(self, i, n)
             parts.append(bgr555_to_rgb(self.pal[i])[k])
+        self.io = io
+        self.io = io.copy()
+        for k, x in enumerate((0, 16)):
+            self.io[i, (0x10 + 4 * n) // 2], self.io[i, (0x12 + 4 * n) // 2] = x, 4
+            parts[k] = np.vstack([parts[k], bgr555_to_rgb(self.pal[i])[text_layer(self, i, n)[0]][-4:]])
         self.io = io
         whole = np.hstack([parts[0], parts[1][:, 224:]])
         return whole if n == 2 else whole[:, ::-1]
@@ -224,6 +263,44 @@ def main():
         ts = [next(t for t in range(60, 64) if front(t) == want) for want in (True, False)]
         save(np.hstack([c.aircraft(t, side, spot, (128, 104, 48, 8)) for t in ts]), f"units/tcopter_{army}.png")
 
+    # Ships: hull and waves apart, as the waves move on their own. Times are chosen between bounces.
+    hull, waves = (-33, 24, 128, 96), lambda y: (-33, y, 128, 32)
+    row = lambda name, side, times, w, box: np.hstack([cap(name).ship(t, side, w, box) for t in times])
+    for n, army in enumerate(("os", "bm", "ge", "yc", "bh")):
+        name = ("p4_far_battleship_battleship", "p5_battleship1_sub_2", "p5_battleship1_apc_3", "p5_battleship1_cruiser_4", "p5_battleship1_lander_5")[n]
+        save(row(name, "L", (60, 86, 98, 110, 122, 134), False, hull), f"units/battleship_{army}.png")
+        save(row(name, "L", (70, 24, 40, 56), True, waves(120)), f"units/battleship_waves_{army}.png")
+        name = ("p4_cruiser9_sub6", "p5_cruiser1_sub_2", "p5_cruiser1_sub_3", "p5_cruiser1_sub_4", "p5_cruiser1_sub_5")[n]
+        gun = ("p4_cruiser0_bcopter6", "p5_cruiser2_fighter_2", "p5_cruiser2_bomber_3", "p5_cruiser2_bcopter_4", "p5_cruiser2_tcopter_5")[n]
+        c = [cap(name).ship(t, "L", False, hull) for t in (60, 70, 73, 79, 85, 91, 97)]
+        # The rack opens with one tube empty, one more empties per shot, and it closes after the last. Closed after fewer than five: the tubes still full are put back.
+        shut = []
+        for shots in range(1, 6):
+            full = np.any([(c[k] != c[k + 1]).any(-1) for k in range(shots, 5)], axis=0) if shots < 5 else np.zeros(c[0].shape[:2], bool)
+            shut.append(np.where(full[..., None], c[0], c[6]))
+        one = cap("p5_hp_cruiser_20").ship(73, "L", False, hull)
+        if army == "os" and (shut[0] != one).any():
+            raise SystemExit("cruiser: the rack closed after one shot differs from the recording")
+        save(np.hstack([*c[:6], *shut, cap(gun).ship(98, "L", False, hull)]), f"units/cruiser_{army}.png")
+        save(row(name, "L", (70, 24, 40, 56), True, waves(112)), f"units/cruiser_waves_{army}.png")
+        side, pair = "LR"[n % 2], ("1_2", "1_2", "3_4", "3_4", "5_1")[n]
+        x = -33 if side == "R" else -41  # on the left it stands 8 px further back, like the APC's 4: D25
+        save(row(f"p4_look_lander_{pair}", side, (60,), False, (x, 24, 128, 96)), f"units/lander_{army}.png")
+        save(row(f"p4_look_lander_{pair}", side, (70, 24, 40, 56), True, (x, 120, 128, 32)), f"units/lander_waves_{army}.png")
+        name = ("p4_sub6_cruiser9", "p5_sub1_sub_2", "p5_sub1_battleship_3", "p5_sub1_sub_4", "p5_sub1_battleship_5")[n]
+        save(row(name, "L", (60,), False, hull), f"units/sub_{army}.png")
+        save(row(name, "L", (45, 15, 25, 35), True, waves(112)), f"units/sub_waves_{army}.png")
+        save(row(f"p5_dive_sub_{n + 1}", "L", (75, 50, 60, 68), None, (-17, 80, 64, 64)), f"units/sub_dive_{army}.png")
+    # Splashes, 5 frames after the first: a, b, c, c lower, d, e, f. The left side has other drawings of the first three.
+    c, shot, lit = cap("p4_sub6_cruiser9"), cap("p5_battleship1_sub_2"), {}
+    right = [(203, 23, 72), (204, 23, 72), (206, 23, 72), (208, 23, 88), (212, 23, 88), (218, 23, 88), (224, 23, 88)]
+    left_ = [(242, 23, 72), (244, 23, 72), (246, 23, 72), (248, 23, 88), (252, 23, 88), (258, 23, 88), (264, 23, 88)]
+    right[0] = (202, 23, 72)
+    for side, frames, bank in (("R", right, 5), ("L", left_, 1)):
+        at = [(t, x if side == "L" else 176 - x, y, bank) for t, x, y in frames]
+        save(np.hstack([c.splash(*a) for a in at]), f"fx/splash_{side}.png")
+        save(np.hstack([c.splash(*a, (shot, 212, 9)) for a in at]), f"fx/splash_shell_{side}.png")
+
     # effects of the vehicles' and mechs' weapons: name, capture, side, box, then (t, sprites) for each cell
     tt, ti, mt, sh = "p1_tank_tank", "p1_tank_inf", "p1_mech_tank", "p4_far_artillery_hp_20"
     md, ro = "p4_mdtank8_mdtank8", "p5_rockets1_apc_1"
@@ -250,6 +327,14 @@ def main():
             ("missile_in", "p5_hp_missiles_20", "R", (0, 0, 32, 32), [(196, [(32, 83, 64)])]),  # both missiles of the mistaken drawing: rearranged below
             ("salvo_in", "p4_far_rockets_tank", "R", (0, 0, 32, 16), [(196, [(32, 108, 68)]), (200, [(32, 76, 84)])]),
             ("rocket", mt, "L", (77, 79, 32, 16), [(106, [(32, 77, 79)]), (110, [(32, 77, 79)])]),
+            ("torpedo", "p5_hp_sub_20", "L", (0, 0, 32, 16), [(65, [(32, 14, 141)]), (71, [(32, 15, 141)]), (77, [(32, 21, 141)]), (83, [(32, 32, 141)])]),
+            ("cruise", "p5_hp_cruiser_20", "L", (0, 0, 32, 16), [(72, [(32, 31, 67)]), (78, [(32, 46, 61)]), (80, [(32, 53, 59)])]),
+            ("cruise_in", "p4_cruiser9_sub6", "R", (0, 0, 32, 16), [(188, [(32, 100, 91)]), (190, [(32, 84, 99)])]),
+            ("cruise_back", "p5_hp_cruiser_20", "L", (0, 0, 32, 32), [(68, [(32, -9, 77)])] + [(t, [(32, -11, 70)]) for t in (72, 76, 80, 86)]),
+            ("cruise_front", "p5_hp_cruiser_20", "L", (0, 0, 32, 32), [(t, [(32, 28, 64)]) for t in (72, 76, 80)]),
+            ("cruiser_gun", "p4_cruiser0_bcopter6", "L", (0, 0, 16, 16), [(97, [(16, 65, 77)]), (105, [(16, 63, 77)])]),
+            ("broadside", "p5_hp_battleship_20", "L", (0, 0, 32, 32), [(85, [(32, 75, 49)]), (91, [(32, 78, 44)])]),
+            ("broadside_smoke", "p5_hp_battleship_20", "L", (0, 0, 32, 16), [(t, [(32, 81, 51)]) for t in (97, 103, 109)]),
             ("artillery", "p4_far_artillery_tank", "L", (94, 44, 33, 32), [(116, [(32, 95, 44)])] + [(t, [(32, 94, 44)]) for t in (122, 128, 134)])):
         around = lambda w: (*w[0][1:], *box[2:]) if box[:2] == (0, 0) else box  # a flying thing: the box goes with it
         img = np.hstack([cap(src).cell(t, side, w or [(32, 31, 75)], around(w)) for t, w in cells])
@@ -300,21 +385,25 @@ def main():
                            ("road", "p2_bg_05_0c", "L"), ("road_city", "p2_bgcity_05_0c", "L"), ("road_mountain", "p3_road_03_07", "L"), ("road_sea", "p3_road_03_07", "R"),
                            ("wood", "bm_inf_os_inf3", "R"), ("river", "bm_inf_os_inf4", "L"), ("mountain", "p2_bg_03_04", "L"), ("bridge", "p2_bg_05_0c", "R"),
                            ("shoal", "p2_bg_0d_11", "L"), ("mountain_b", "p5_high_high", "R"), ("wood_b", "p2_bg_03_04", "R")):
-        img = cap(name).layer(60, 2 if side == "L" else 3, scroll=False)[..., :3]
+        img = cap(name).ground(60, 2 if side == "L" else 3)
         save(img[:, :128] if side == "L" else img[:, 112:240][:, ::-1], f"bg/{bg}.png")
 
     save(cap("p4_fighter9_fighter9").sky(2), "bg/sky.png")
+    save(cap("p4_sub6_cruiser9").sky(2), "bg/sea.png")  # for every ship, also on a reef, in a port or on a shoal
 
     # the same in rain and snow; coverage.py's SCENES says which recording shows what
     for weather in WEATHER:
         for k, scene in enumerate(SCENES):
             for side, bg in zip("LR", scene):
-                if " " in bg or bg in ("sea", "reef"):
+                if " " in bg or bg == "reef":  # ships on these are seen at sea
+                    continue
+                if bg == "sea":
+                    save(cap(f"p5_{weather}_{k:02}").sky(2), f"bg/sea_{weather}.png")
                     continue
                 if bg == "sky":
                     save(cap(f"p5_{weather}_{k:02}").sky(3), f"bg/sky_{weather}.png")
                     continue
-                img = cap(f"p5_{weather}_{k:02}").layer(60, 2 if side == "L" else 3, scroll=False)[..., :3]
+                img = cap(f"p5_{weather}_{k:02}").ground(60, 2 if side == "L" else 3)
                 save(img[:, :128] if side == "L" else img[:, 112:240][:, ::-1], f"bg/{bg}_{weather}.png")
 
     # HP strips: everything above the numbers and stars. Bar: x 53-102 on the left side, rows found by comparison.
