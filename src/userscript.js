@@ -163,7 +163,7 @@
       sides[role] = {
         id: String(now.units_id), x, y, span, copy: { ...u }, look: span.cloneNode(true), dies: !(after > 0),
         unit: norm(u.units_name), army, bg, stars: Number(t.terrain_defense) || 0,
-        co,
+        co, ammo: /^\d+$/.test(u.units_ammo) ? Number(u.units_ammo) : undefined, // before the shot; unknown counts as loaded
         hp: Math.ceil(hp) * 10, hpAfter: Math.min(Math.ceil(hp), Math.max(0, Math.ceil(after))) * 10, // AWBW shows whole HP only (D3)
       };
     }

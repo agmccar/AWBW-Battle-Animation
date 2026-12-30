@@ -8,6 +8,11 @@ Everything is stored as it looks on the LEFT side of the screen; the renderer mi
   units/..._up.png, ..._down.png    aim, fire, with the gun pointing up or down
   fx/mg_aim.png              16x16 cells: flash a b aiming up, a b aiming down
   bg/<name>_rain, _snow      the same in weather
+  units/mech_<army>.png      a mech with its bazooka, 32x32: aim, fire, recoil, run 1-6; ..._river.png in water
+  units/tank_<army>.png      whole vehicle, 64x64 with the hull at (24, 12): still, drive 1-3, brake, cannon 1-4
+  units/tank_gun_<army>.png  the same with the crew at the machine gun: still, drive 1-3, brake, firing
+  units/artillery_<army>.png the same: still, firing 1-7; artillery_crew_<army>.png is the soldier beside them, 32x32
+  fx/...                     CLIPS below, and the explosions (boom, shell)
   fx/mg.png                  16x16 cells: flash a b, casing a b c end, hit 1a 1b 2a 2b, speck (8x8)
   bg/<name>.png              128x160 (the camera slides by up to 9 px)
   hud/strip_<army>_L/R.png   the strip with a full bar and no face, for each side
@@ -43,6 +48,41 @@ class Cap(Full):
                 return np.dstack([rgb, np.where(idx, 255, 0).astype(np.uint8)])
         raise SystemExit(f"{self.dir}: sprite not found at t={t}")
 
+    def figure(self, t, side, first, size, at, box=64, org=(24, 12)):
+        """A whole vehicle: its sprites are the tiles first .. first + size, its hull sits at `at`. As seen on the left."""
+        out = np.zeros((box, box, 4), np.uint8)
+        for s in reversed(decode_oam(self.oam[self.t0 + t])):
+            if first <= s["tile"] < first + size and s["bank"] in ((0, 1) if side == "L" else (4, 5)):
+                self.paste(out, t, s, side, at[0] - org[0], at[1] - org[1])
+        if not out[..., 3].any():
+            raise SystemExit(f"{self.dir}: no vehicle at t={t}")
+        return out
+
+    def paste(self, out, t, s, side, left, top, raw=False):
+        i = self.t0 + t
+        idx = sprite_indices(s, self.vram_for(i), True)
+        x = s["x"]
+        if side == "R" and not raw:
+            idx, x = idx[:, ::-1], 240 - s["x"] - s["bw"]
+        rgb = bgr555_to_rgb(self.pal[i])[256 + s["bank"] * 16 + idx]
+        for j, k in zip(*np.nonzero(idx)):
+            Y, X = s["y"] + j - top, x + k - left
+            if 0 <= Y < out.shape[0] and 0 <= X < out.shape[1]:
+                out[Y, X] = [*rgb[j, k], 255]
+
+    def cell(self, t, side, wanted, box, raw=False):
+        """Effect sprites drawn together. wanted: [(w, x, y)] on screen as seen on the left; box: (x, y, w, h)."""
+        out = np.zeros((box[3], box[2], 4), np.uint8)
+        for w, x, y in wanted:
+            for s in decode_oam(self.oam[self.t0 + t]):
+                sx = s["x"] if side == "L" or raw else 240 - s["x"] - s["bw"]
+                if (s["w"], sx, s["y"]) == (w, x, y) and s["bank"] in (8, 9):
+                    self.paste(out, t, s, side, box[0], box[1], raw)
+                    break
+            else:
+                raise SystemExit(f"{self.dir}: no {w} px effect at {x},{y} t={t}")
+        return out
+
     def layer(self, t, n, scroll=True):
         i, io = self.t0 + t, self.io
         if not scroll:
@@ -73,6 +113,47 @@ def main():
             slot = 0x110 if name == "bm_inf_os_inf1" else 0  # attacking from the right
             poses = [cap(name).sprite(t, lambda s: s["tile"] == slot and s["w"] == 32)[:, ::-1] for t in times]
             save(np.hstack(poses), f"units/infantry_{army}{suffix}.png")
+
+    # bazooka: the soldier that starts first
+    for army, dry, wet in (("os", "p1_mech_tank", "p5_river_mech1_1"), ("bm", "p5_high_mech1_2", "p5_river_mech1_2"), ("ge", "p5_high_mech1_3", "p5_river_mech1_3"),
+                           ("yc", "p5_high_mech1_4", "p5_river_mech1_4"), ("bh", "p5_high_mech1_5", "p5_river_mech1_5")):
+        for name, suffix in ((dry, ""), (wet, "_river")):
+            save(np.hstack([cap(name).sprite(t, lambda s: s["tile"] == 0 and s["w"] == 32)[:, ::-1] for t in (90, 107, 116, 17, 22, 27, 32, 37, 42)]), f"units/mech_{army}{suffix}.png")
+
+    # vehicles, all from the left. Tank: the first one, hull at (62, 59) once it has stopped. Artillery: the first, hull at (71, 59).
+    for army, cannon, gun in (("os", "p1_tank_tank", "p1_tank_inf"), ("bm", "p5_tank1_battleship_2", "p5_tank2_apc_2"), ("ge", "p4_tank_3_4", "p4_tankmg_3_4"),
+                              ("yc", "p4_tank_4_5", "p5_tank2_tank_4"), ("bh", "p4_tank_5_3", "p5_tank2_recon_5")):
+        tank = lambda name, t, x=62: cap(name).figure(t, "L", 0, 0x30, (x, 59))
+        save(np.hstack([tank(cannon, 96), tank(cannon, 58), tank(cannon, 60), tank(cannon, 62), tank(cannon, 67), tank(cannon, 99),
+                        tank(cannon, 107, 61), tank(cannon, 120), tank(cannon, 130)]), f"units/tank_{army}.png")
+        save(np.hstack([tank(gun, t) for t in (96, 58, 60, 62, 67, 103)]), f"units/tank_gun_{army}.png")
+    for army, name in (("os", "p4_far_artillery_tank"), ("bm", "p4_far_artillery_2_3"), ("ge", "p4_far_artillery_3_4"), ("yc", "p4_far_artillery_4_5"), ("bh", "p4_far_artillery_5_1")):
+        gun = lambda t, back=0: cap(name).figure(t, "L", 0, 0x30, (71 - back, 59))
+        save(np.hstack([gun(60), gun(74), gun(82), gun(90), gun(118, 1), gun(130, 2), gun(144, 1), gun(148)]), f"units/artillery_{army}.png")
+        if army != "bh":  # Black Hole's crews are never seen
+            save(cap(name).figure(60, "L", 0xF0, 0x10, (80, 118), 32, (0, 0)), f"units/artillery_crew_{army}.png")
+
+    # effects of the vehicles' and mechs' weapons: name, capture, side, box, then (t, sprites) for each cell
+    tt, ti, mt, sh = "p1_tank_tank", "p1_tank_inf", "p1_mech_tank", "p4_far_artillery_hp_20"
+    for name, src, side, box, cells in (
+            ("dust", tt, "L", (31, 75, 32, 32), [(56, 0), (58, 0), (60, 0), (62, 0), (67, 0), (70, 0), (74, 0), (78, 0)]),
+            ("cannon", tt, "L", (76, 72, 40, 16), [(98, [(16, 78, 75)]), (102, [(16, 84, 72), (8, 76, 72), (8, 76, 80)]), (106, [(32, 78, 73)]), (111, [(32, 78, 73)]), (117, [(32, 78, 73)])]),
+            ("cannon_hit", tt, "R", (59, 89, 72, 32), [(126, [(16, 75, 105), (32, 94, 102)]), (128, [(16, 74, 104)]), (131, [(32, 59, 89)])]),
+            ("tank_mg", ti, "L", (80, 55, 16, 18), [(98, [(16, 80, 57)]), (106, [(16, 80, 57)]), (110, [(16, 80, 55)])]),
+            ("backblast", mt, "L", (30, 70, 32, 36), [(98, [(32, 30, 74)])] + [(t, [(32, 32, 70)]) for t in (102, 106, 110, 114)]),
+            ("launch", mt, "L", (89, 77, 34, 16), [(106, [(32, 89, 77)]), (110, [(32, 91, 77)]), (114, [(32, 91, 77)])]),
+            ("rocket", mt, "L", (77, 79, 32, 16), [(106, [(32, 77, 79)]), (110, [(32, 77, 79)])]),
+            ("artillery", "p4_far_artillery_tank", "L", (94, 44, 33, 32), [(116, [(32, 95, 44)])] + [(t, [(32, 94, 44)]) for t in (122, 128, 134)])):
+        save(np.hstack([cap(src).cell(t, side, w or [(32, 31, 75)], box) for t, w in cells]), f"fx/{name}.png")
+    # Explosions are scaled sprites, 64x64, and the same way round on both sides, so they're stored as on the screen. Offsets: BOOM in the engine.
+    c = cap(sh)
+    big = lambda cap_, t, raw: next(cap_.cell(t, "R", [(32, s["x"] if raw else 240 - s["x"] - 64, s["y"])], (s["x"] if raw else 240 - s["x"] - 64, s["y"], 64, 64), raw)
+                                    for s in decode_oam(cap_.oam[cap_.t0 + t]) if s["double"] and s["x"] > 100 and s["bank"] in (8, 9))
+    save(np.hstack([big(c, 206, False), big(c, 210, False)]), "fx/shell.png")
+    kill = cap("p5_lost_tank")
+    left = lambda t: next(kill.cell(t, "L", [(32, s["x"], s["y"])], (s["x"], s["y"], 64, 64), True)
+                          for s in decode_oam(kill.oam[kill.t0 + t]) if s["double"] and s["x"] < 60 and s["bank"] in (8, 9))
+    save(np.hstack([left(187 + d if (187 + d) % 2 == 0 else 188 + d) for d in (0, 4, 11, 18, 25, 32, 39, 46, 53)] + [big(c, 214, True), big(c, 218, True)]), "fx/boom.png")
 
     # aiming up (at a copter, or at a mountain from below) and down (from a mountain): the first soldier's aim and shot
     for n, army in enumerate(("os", "bm", "ge", "yc", "bh"), 1):

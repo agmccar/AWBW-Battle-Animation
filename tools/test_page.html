@@ -55,6 +55,12 @@ const PRESETS = {
   bm_inf_os_inf3: { label: "BM attacks from the left, wood", t0: 52, attacker: "left", left: side(BM, "plain", 1, 100, 67), right: side(OS, "wood", 2, 100, 51) },
   bm_inf_os_inf4: { label: "Defender in a river", t0: 51, attacker: "right", left: side(OS, "river", 0, 100, 39), right: side(BM, "plain", 1, 100, 79) },
 };
+Object.assign(PRESETS, {
+  p1_tank_tank: { label: "Tanks", t0: 53, attacker: "left", left: side({ ...OS, unit: "tank" }, "hq_os", 4, 100, 74), right: side({ ...BM, unit: "tank" }, "hq_bm", 4, 100, 63) },
+  p1_mech_tank: { label: "Mech v tank", t0: 53, attacker: "left", left: side({ ...OS, unit: "mech" }, "hq_os", 4, 100, 68), right: side({ ...BM, unit: "tank" }, "hq_bm", 4, 100, 63) },
+  p1_tank_inf: { label: "Tank v infantry", t0: 53, attacker: "left", left: side({ ...OS, unit: "tank" }, "hq_os", 4, 100, 96), right: side(BM, "hq_bm", 4, 100, 51) },
+  p4_far_artillery_tank: { label: "Artillery v tank", t0: 53, attacker: "left", left: side({ ...OS, unit: "artillery" }, "plain", 1, 100, 100), right: side({ ...BM, unit: "tank" }, "plain", 1, 100, 36) },
+});
 const STARS = { plain: 1, plain_city: 1, plain_mountain: 1, plain_road: 1, plain_sea: 1, wood: 2, mountain: 4, river: 0, road: 0, road_city: 0, road_mountain: 0, road_sea: 0, bridge: 0, shoal: 0,
   airport: 3, port: 3, base: 3, silo: 3, city_neutral: 3, city_os: 3, city_bm: 3, city_ge: 3, city_yc: 3, city_bh: 3, hq_os: 4, hq_bm: 4, hq_ge: 4, hq_yc: 4, hq_bh: 4 }, BGS = Object.keys(STARS);
 
@@ -77,7 +83,7 @@ async function setBattle(b, name) {
   if (mine !== ticket) return false;
   battle = b; plan = S.plan(b); capture = name ? { name, t0: PRESETS[name].t0 } : null; shots.clear();
   document.querySelectorAll("#presets button").forEach((x) => x.classList.toggle("on", x.dataset.name === name));
-  for (const s of ["left", "right"]) for (const k of ["army", "bg", "hp", "hpAfter"]) $(`${s}-${k}`).value = b[s][k];
+  for (const s of ["left", "right"]) for (const k of ["unit", "army", "bg", "hp", "hpAfter"]) $(`${s}-${k}`).value = b[s][k];
   $("attacker").value = b.attacker;
   await show(0); return true;
 }
@@ -116,6 +122,7 @@ function play() {
 for (const [name, p] of Object.entries(PRESETS)) { const b = document.createElement("button"); b.textContent = p.label; b.dataset.name = name; b.onclick = () => setBattle(p, name); $("presets").append(b); }
 const options = (l) => l.map((v) => `<option>${v}</option>`).join("");
 $("builder").innerHTML = ["left", "right"].map((s) => `<fieldset><legend>${s === "left" ? "Left" : "Right"}</legend>
+  <label for="${s}-unit">Unit</label><select id="${s}-unit">${options(["infantry", "mech", "tank", "artillery"])}</select>
   <label for="${s}-army">Army</label><select id="${s}-army">${options(Object.keys(ARMIES))}</select>
   <label for="${s}-bg">Terrain</label><select id="${s}-bg">${options(BGS)}</select>
   <label for="${s}-hp">HP before (1-100)</label><input type="number" id="${s}-hp" min="1" max="100">
@@ -124,7 +131,7 @@ $("builder").innerHTML = ["left", "right"].map((s) => `<fieldset><legend>${s ===
 $("fight").onclick = async () => {
   const get = (s) => {
     const hp = Math.min(100, Math.max(1, Number($(`${s}-hp`).value) || 100)), after = Math.min(hp, Math.max(0, Number($(`${s}-hpAfter`).value) || 0)), bg = $(`${s}-bg`).value;
-    return side(ARMIES[$(`${s}-army`).value], bg, STARS[bg], hp, after);
+    return side({ ...ARMIES[$(`${s}-army`).value], unit: $(`${s}-unit`).value }, bg, STARS[bg], hp, after);
   };
   if (await setBattle({ attacker: $("attacker").value, left: get("left"), right: get("right") })) play();
 };

@@ -432,10 +432,19 @@ So the counterattack's start seems to depend on the *attacker's* weapon. With th
 - **Submerged subs** show only the periscope and its wake; they flash pale when hit and vanish when destroyed. Same scene length and timing.
 - The engine has the weather, the mountains and the aiming for infantry and mechs (`verify_scene.py`, `verify_scenery.py`).
 
+**Vehicles in the engine** (2026-12-30: tank, artillery, bazooka). The rules are in `engine/battle-scene.js`; `verify_scene.py` compares 28 battles.
+- Vehicles share the soldiers' clock: run-in, 5 frames between shooters, firing and falling order. Group positions are their own.
+- Weapons differ in when they hit (28 frames after firing starts, rockets 98, shells 134) and in when the counterattack comes (123 after machine guns, 138 after cannon and rockets).
+- The flash of a hit vehicle is its palette halfway to white, so it needs no art. Explosions blink every other frame (D20).
+- When something explodes, everyone on that side and the scenery bounce; the scenery and artillery half as high.
+- The crew has another pose for the whole scene if the machine gun will be used.
+- Not worked out: why some shots flash a neighbour too, and why a few counterattacks aim at another vehicle (D21).
+- New art files, so the art has to be imported again.
+
 **Next**
 0. ☑ `phase4()` in `tools/capture_battle.lua`: 97 recordings, slot 2, in a leaner format (RAM only as far as needed).
    ☑ `phase5()`: the gaps in `ANIMATIONS.md`, 297 recordings, slots 2, 7 and 8. The list is `tools/capture_jobs.lua`, made by `python3 tools/coverage.py --jobs`.
-   ☐ Then the engine for tank and artillery (fully recorded for group sizes), then the rest.
+   ☑ The engine for tank, artillery and the mech's bazooka. ☐ Then the other vehicles, air, sea and the submerged sub.
 1. ☑ Try it on the real site (author, 2026-12-30: works).
 2. ☐ Record `phase2()` in `tools/capture_battle.lua`: 97 recordings from save slots 2 and 4. All five armies attacking, defending and in a river; facing in
    the same column (D1, D2); 17 HP pairs for the `guess` entries (D6); backgrounds with and without a city nearby (D11); CO faces. Weather is not covered.

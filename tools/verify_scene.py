@@ -4,7 +4,7 @@
 Usage: python3 tools/verify_scene.py [name ...] [--save DIR]     default: every battle in BATTLES
 A pixel counts as equal within 8/255 per channel (mGBA and we round fades differently).
 """
-import argparse, json, subprocess, sys, tempfile
+import argparse, json, re, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -61,6 +61,35 @@ BATTLES["p5_at_high_infantry2"] = from_ram("p5_at_high_infantry2", OS, BM, "plai
 BATTLES["p5_at_high_mech2"] = from_ram("p5_at_high_mech2", {**OS, "unit": "mech"}, BM, "plain_mountain", "mountain", (1, 4))
 BATTLES["p5_high_mech2_1"] = from_ram("p5_high_mech2_1", {**OS, "unit": "mech"}, {**BM, "unit": "mech"}, "mountain", "plain_mountain", (4, 1))
 BATTLES["p5_river_mech2_1"] = from_ram("p5_river_mech2_1", {**OS, "unit": "mech"}, {**BM, "unit": "mech"}, "river", "plain", (0, 1))
+
+
+# Tanks, artillery and bazookas, whatever they fight: units, armies, COs and ammo come from the edits the capture script noted down.
+_ARMY = ["", "os", "bm", "ge", "yc", "bh"]
+_CO = "nell andy max olaf sami grit kanbei sonja eagle drake sturm flak lash adder hawke hachi colin jess sensei".split()
+
+
+def recorded(name, bgs=("plain", "plain"), stars=(1, 1)):
+    edits = json.loads((ROOT / "captures" / name / "meta.json").read_text())["edits"]
+    sides = []
+    for role, default in (("att", OS), ("def", BM)):
+        e = dict(re.findall(r"(\w+)=([^\s;]+)", (re.search(rf"\b{role} ([^;]*)", edits) or [""] * 2)[1]))
+        s = dict(default, unit=e.get("type", "infantry"))
+        if "army" in e:
+            s["army"] = _ARMY[int(e["army"])]
+        if "co" in e:
+            s["co"] = _CO[int(e["co"])]
+        if e.get("ammo") == "0":
+            s["ammo"] = 0
+        sides.append(s)
+    return from_ram(name, *sides, *bgs, stars)
+
+
+for _n in ("p1_tank_tank", "p1_tank_tank_noammo", "p1_inf_tank", "p1_tank_inf", "p1_mech_tank"):
+    BATTLES[_n] = recorded(_n, ("hq_os", "hq_bm"), (4, 4))
+for _p in ("p4_tank_[1-5]_*", "p4_tank_hp_*", "p4_tankmg_*", "p4_far_artillery_*", "p4_tank9_artillery9", "p4_mech3_tank9",
+           "p5_lost_tank", "p5_tank2_tank_4"):
+    for _d in sorted((ROOT / "captures").glob(_p)):
+        BATTLES[_d.name] = recorded(_d.name)
 
 
 def main():

@@ -45,6 +45,14 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `units/infantry_<army>` | 9 cells of 32×32 | aim, fire, run 1-6, ready. Also used for a mech with its machine gun |
 | `units/infantry_<army>_river` | same | the same, with the legs under water |
 | `units/infantry_<army>_up`, `_down`, `_river_up` | 2 cells of 32×32 | aim, fire, with the gun pointing up or down |
+| `units/mech_<army>`, `_river` | 9 cells of 32×32 | with the bazooka: aim, fire, recoil, run 1-6 |
+| `units/tank_<army>` | 9 cells of 64×64 | hull's top left corner at (24, 12): still, drive 1-3, brake, cannon 1-4 |
+| `units/tank_gun_<army>` | 6 cells of 64×64 | the same, crew at the machine gun: still, drive 1-3, brake, firing |
+| `units/artillery_<army>` | 8 cells of 64×64 | still, firing 1-7 |
+| `units/artillery_crew_<army>` | 32×32 | the soldier beside attacking artillery; Black Hole has none |
+| `fx/tank_mg`, `cannon`, `cannon_hit`, `backblast`, `launch`, `rocket`, `artillery`, `dust` | see `CLIPS` in the engine | effects, one cell per step |
+| `fx/shell` | 2 cells of 64×64 | a shell landing, first two steps |
+| `fx/boom` | 11 cells of 64×64 | explosion 1-9, a shell's burst 1-2. Not mirrored: stored as on the screen |
 | `fx/mg_aim` | 4 cells of 16×16 | muzzle flash a b aiming up, a b aiming down |
 | `bg/<name>_rain`, `bg/<name>_snow` | 128×160 | every background in weather |
 | `fx/mg` | 11 cells of 16×16 | flash a b, casing a b c end, hit 1a 1b 2a 2b, speck (8×8) |
