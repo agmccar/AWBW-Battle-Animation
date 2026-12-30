@@ -1,15 +1,13 @@
 // Drive headless Firefox over WebDriver BiDi: open the mock page, run checks, take timed screenshots.
 // Usage: node tools/bidi_shot.mjs <outdir> <jobs.json>
 //   jobs.json: [{ "name": "captured", "query": "preset=captured", "times": [300, 900], "eval": "js expr (optional)" }]
-// Needs: firefox on PATH, and tools/test_page.html (Phase 2). Runs one browser at low priority. Uses a throwaway profile in <outdir>/ffprof.
+// Needs: firefox on PATH, and the project folder served on port 8123. Runs one browser at low priority. Uses a throwaway profile in <outdir>/ffprof.
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const [outDir, jobsFile] = process.argv.slice(2);
 const jobs = JSON.parse(readFileSync(jobsFile, "utf8"));
-const page = "file://" + resolve(dirname(fileURLToPath(import.meta.url)), "test_page.html");
+const page = process.env.PAGE || "http://127.0.0.1:8123/tools/test_page.html"; // python3 -m http.server 8123 --bind 127.0.0.1
 mkdirSync(outDir + "/ffprof", { recursive: true });
 
 const port = 9000 + Math.floor(Math.random() * 500);

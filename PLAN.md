@@ -184,10 +184,10 @@ If a battle needs a unit, weapon or background we have no art for, no scene play
 ## 6. Open questions
 
 **To answer from captures**
-1. Are the halves independent, or does the defender change the attacker's animation?
-2. Is the attacker always on the left? If not, what decides?
-3. What picks the background: terrain, army, side, neighbouring tiles, weather?
-4. How do HP and damage map to figures, and when does each figure fall?
+1. ☑ Are the halves independent? Yes until the first impact (§8). Impacts can be layered on top, at least for infantry.
+2. ☑ Is the attacker always on the left? No: map position decides (§8).
+3. ◐ What picks the background? Terrain, nation for some terrain, and nearby tiles (§8). Weather not checked.
+4. ☑ Figures = `ceil(HP / 2)`; when each falls is in `battle-scene.js`.
 5. How do kills, one-sided attacks and indirect attacks change the timing?
 6. Do CO powers change anything visible?
 7. How much do random choices or idle phase vary between identical battles?
@@ -235,4 +235,102 @@ If a battle needs a unit, weapon or background we have no art for, no scene play
   muzzle flashes. WIN0 and WIN1 clip the two halves at x = 0–119 and 121–239, with a black line between.
 - The backgrounds are complete pictures with nothing drawn on them, so they can be exported directly.
 
-**Next: Phase 1.** Group the sprites into figures and effects with their timing, then find the unit, HP and terrain fields in RAM.
+**Phase 1, first findings** (from `inf_inf_hq`, 10 v 10 HP, and `inf5_inf_hq`, 6 v 4 HP; frames count from the capture's start):
+- **Same clock.** Both battles run on identical frames despite different HP and damage: the scene fades in around 53; the left side's effects
+  start at 129 and the right side's at 154; the defender's HP starts falling at 178, the attacker's at 203; the scene ends by 396.
+- **HP countdown:** at most about 27 frames. A small loss is spread out rather than finishing early (8 HP took 19 frames).
+- **Figures = `ceil(HP / 2)`** on the 1–10 scale: seen for 10, 8, 7, 6, 4 and 2 HP.
+- **Palettes:** left soldiers use OBJ bank 0, right soldiers bank 4; muzzle flashes and casings share banks 8 and 9. So recolouring an army
+  means replacing one 16-colour palette, at least for infantry.
+
+**AW2 (USA) working RAM:**
+
+| Address | What |
+|---|---|
+| `0x02022690` | Unit table: 4 armies × 64 slots × 12 bytes: type, state, x, y, HP + ammo (halfword: HP bits 0–6 on a 1–100 scale, ammo bits 7–10), fuel. Bytes 7–11 unknown |
+| `0x0201F882` | Terrain map, 1 byte per tile, 30 per row on this map: type in bits 0–4, owner in bits 5–7. 1 = plain, 8 = HQ |
+| `0x030005DA`, `0x030005DE` | HP of the **left** and the **right** unit during the battle (they count down with the display) |
+
+Unit type numbers are in `UNITS` in `capture_battle.lua`. They were worked out from fuel and ammo, so fighter and bomber (16, 17) could
+be swapped: both have the same values.
+
+**Are the halves independent? Yes, up to the first impact** (`phase1(2)`, nine edited battles; sprites compared pixel by pixel, frames 66–370):
+- **A unit's own animation depends on its own unit and weapon, not on its opponent.** With the same unit and weapon, a half is identical
+  across opponents until that half is first hit: up to frame 203 for the attacking infantry against infantry or a tank, 188 for a
+  tank, and 152–190 for defenders.
+- **The weapon matters from the first frame.** A tank using its machine gun and a tank using its cannon differ throughout.
+- After the first impact the halves differ by the incoming effect, the hit reaction and the casualties. Not yet shown: that these can be
+  captured per incoming weapon and added on top, without depending on the pairing.
+- So the captures needed grow with units × weapons × side, plus impacts per weapon, not with every pairing.
+
+**When HP starts to fall** (all scenes still last from about 53 to 395):
+
+| Attacker's weapon | Defender's HP | Attacker's HP (counterattack) | Seen with |
+|---|---|---|---|
+| Machine gun | 178 (177 copter) | 203 (202 copter) | infantry, tank, copter; countered by machine gun or cannon |
+| Tank cannon | 178 | 218 | tank, countered by cannon |
+| Mech rocket | 238 | 218 | mech, countered by tank machine gun |
+
+So the counterattack's start seems to depend on the *attacker's* weapon. With the mech, the counterattack lands before the rocket does.
+
+**Other observations**
+- Edits to type, HP, ammo and terrain all took effect in the real game.
+- Air units get a sky background instead of the terrain, their HP strip sits at the bottom, and no defence stars are visible.
+- Vehicles flash pale when hit but survive; destroyed figures disappear.
+- A kill: HP goes to 0, the last figure is knocked away, no counterattack, same scene length.
+- `p1_artillery_inf` is not a valid battle: the artillery never fired at an adjacent unit, and the scene continued after a wait.
+  Keep it only as a source for the idle artillery art.
+- A few frames in some captures still have a small mismatch while shots land (frame 184–224).
+
+**Which side is which** (`bm_inf_os_inf1`–`4`, `art_inf`, checked against map positions in RAM, after the attacker's move):
+
+| Capture | Attacker | Defender | Left | Right |
+|---|---|---|---|---|
+| `inf_inf_hq` | OS (4,9) | BM (5,9) | attacker | defender |
+| `bm_inf_os_inf1` | BM (5,9) | OS (4,9) | defender | attacker |
+| `bm_inf_os_inf2` | BM (4,8), above | OS (4,9) | defender | attacker |
+| `bm_inf_os_inf3` | BM (5,18) | OS (6,18) | attacker | defender |
+| `bm_inf_os_inf4` | BM (4,19), below | OS (4,18) | defender | attacker |
+| `bm_inf_os_inf5` | OS (5,19), below | BM (5,18) | attacker | defender |
+| `art_inf` | OS (7,14) | BM (5,14) | defender | attacker |
+
+- **Rule: the unit further left on the map is on the left. In the same column, each army takes the side its map sprite faces from:** Orange Star
+  and Green Earth face right, so they go left; Blue Moon, Yellow Comet and Black Hole face left, so they go right (author's knowledge).
+- `bm_inf_os_inf5` (Orange Star attacking from directly below, shown on the left) rules out the earlier "attacker on the right" idea. The
+  new rule fits every battle captured so far.
+- Open: the same column when both armies face the same way (e.g. OS v GE). Until known: attacker on the left. AWBW's other armies need a
+  facing each.
+- The timing follows the role (attacker or defender), not the side: the attacker is the one that runs in and shoots first.
+- **The right side is the left side mirrored** (infantry): same drawings, same formation. A defender is pixel-identical when mirrored until the
+  first impact. For attackers, the soldiers run and shoot in a different order on each side. The order was the same in every capture.
+- An indirect attack: the artillery hits at 257, there is no counterattack, and the scene is as long as the others.
+- Orange Star and Blue Moon infantry are **different drawings**, not one drawing in two palettes. A recoloured army must therefore also
+  choose whose drawing it uses.
+
+**Backgrounds**
+- Mirrored exactly between the sides, so one picture each. They don't move, not even the river.
+- Some terrain has one variant per nation (the HQs do).
+- Some terrain has variants for nearby tiles (author). Seen: a plain next to a city or an HQ shows a city skyline; other plains show a tree line.
+  Still to list: which terrains, which neighbours count, and which wins when several apply.
+- Soldiers in a river have their legs hidden: separate drawings, `infantry_os_river`. Only Orange Star defending is captured.
+
+**Phase 2, renderer (2026-12-30)**
+- `tools/build_assets.py` cuts the art out of the captures into `assets/` (not committed).
+- `battle-scene.js` draws any frame of an infantry battle from the rules: who runs, shoots, is hit and falls, and when. No recordings, no art.
+- `tools/verify_scene.py` compares it with the cartridge. Nine battles: 99.96 % of pixels or better in eight, 99.73 % in `bm_inf_os_inf3`
+  (a small difference at the strip's corners when Blue Moon is on the left).
+- So **impacts can be layered on top** of a unit's own animation, for infantry with machine guns.
+- `tools/test_page.html`: our frame, the cartridge's and the difference side by side, with presets and a battle builder. Needs
+  `python3 -m http.server 8123 --bind 127.0.0.1` in the project folder.
+
+**Known gaps in the renderer**
+- Casualty and shooting orders for some soldier counts are marked `guess` in the code. A few more HP combinations would settle them.
+- When an attacker falls, the cartridge shows only parts of the soldier for about five frames; we draw all of them. Not the sprites-per-scanline
+  limit: the busiest line uses 288 of 954 cycles, and later sprites on the same rows draw correctly. Cause unknown.
+- Hits are sometimes drawn in front of a soldier instead of behind, or the reverse.
+- The HP countdown is off by 1 (of 100) in about 7 % of its frames.
+
+**Next**
+1. Userscript: hook, before-and-after snapshot, box and full-board display, held results, skip, replay stepping. Add the mock board to the
+   test page at the same time.
+2. Captures to fill the `guess` entries, then the next units.

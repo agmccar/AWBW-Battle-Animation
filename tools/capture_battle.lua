@@ -6,12 +6,21 @@
 -- Usage (mGBA: Tools -> Scripting... -> File -> Load script -> this file), then in the
 -- scripting window's input line:
 --   battle("inf_inf_hq", 2)   load state slot 2, press A, record the scene
---   stop()                    stop early
+--   battle("tank_inf", 2, { att = { type = "tank" }, def = { hp = 40, terrain = 1 } })
+--                             the same, but edit the two units first (see "Edits" below)
+--   phase1(2)                 record the whole Phase 1 test set, one battle after another
+--   stop()                    stop early (also ends phase1)
 --   status()                  show what's going on
 --   CFG.pressAt = 25          (etc.) change options before battle()
 --
 -- The save state must be at the point where a single A press starts the battle.
 -- Don't touch the keyboard while it records. The ROM and the .sav are never written.
+--
+-- Edits change the game's working RAM right after the state loads, and the state is loaded again
+-- when the recording ends, so nothing sticks. Fields, all optional:
+--   type  a name from UNITS or a number     hp  1-100 (not 1-10)     ammo  0-15
+--   terrain  type number (1 = plain, 8 = HQ; owner + 32*army for properties)
+-- The units are found by map position: CFG.attAt / CFG.defAt.
 --
 -- Output: <project>/captures/<name>/  (this script is expected in <project>/tools/)
 --   oam.bin pal.bin io.bin   every frame (io is the full 0x400 bytes, so DMA registers are included)
@@ -28,12 +37,20 @@ local DEFAULTS = {
 	frames = 480,       -- length of the recording (the reference scene needs about 410)
 	screenshots = true,
 	wramEvery = 30,     -- 0 = never
+	attAt = { 4, 9 },   -- map position of the attacker and the defender in the save state
+	defAt = { 5, 9 },
 }
 for k, v in pairs(DEFAULTS) do if CFG[k] == nil then CFG[k] = v end end
 
 local OAM_SIZE, PAL_SIZE, IO_SIZE = 0x400, 0x400, 0x400
 local OBJ_VRAM_OFF, OBJ_VRAM_SIZE, BG_VRAM_SIZE = 0x10000, 0x8000, 0x10000
 local WRAM_SIZE, IWRAM_SIZE = 0x40000, 0x8000
+-- AW2 (USA) working RAM, from comparing inf_inf_hq with inf5_inf_hq (PLAN.md section 8)
+local UNIT_TABLE, UNIT_SIZE, ARMY_SIZE, ARMIES, SLOTS = 0x02022690, 12, 0x300, 4, 64
+local TERRAIN_MAP, MAP_STRIDE = 0x0201F882, 30
+UNITS = { infantry = 1, mech = 2, mdtank = 3, tank = 5, recon = 6, apc = 7, neotank = 8, artillery = 10, rockets = 11,
+	antiair = 14, missiles = 15, fighter = 16, bomber = 17, bcopter = 19, tcopter = 20, battleship = 21, cruiser = 22,
+	lander = 23, sub = 24 }
 local KEY_A = (C and C.GBA_KEY and C.GBA_KEY.A) or 0
 
 local function scriptDir()
@@ -51,6 +68,7 @@ local function outRoot()
 end
 
 local rec = nil
+local queue = nil
 local function log(msg) console:log("[battle] " .. msg) end
 local function warn(msg) console:warn("[battle] " .. msg) end
 
@@ -80,6 +98,7 @@ local function writeMeta(r, finished)
 		'"game_title": ' .. jsonStr(title),
 		'"game_code": ' .. jsonStr(code),
 		'"frames": ' .. r.count,
+		'"edits": ' .. jsonStr(r.editText),
 		'"press_at": ' .. r.pressAt,
 		'"press_for": ' .. r.pressFor,
 		'"vram_blocks": ' .. r.vramBlocks,
@@ -110,6 +129,43 @@ local function finish(reason)
 	log(string.format("stopped (%s): %d frames, %d OBJ + %d BG VRAM blocks -> %s",
 		reason, r.count, r.vramBlocks, r.bgBlocks, r.dir))
 	if not r.sawA then warn("the A press never registered; tell Claude, or press A by hand next time") end
+	if r.editText ~= "" then pcall(emu.loadStateSlot, emu, r.slot, 0) end -- drop the edits
+end
+
+local function findUnit(at)
+	for i = 0, ARMIES * SLOTS - 1 do
+		local a = UNIT_TABLE + i * UNIT_SIZE
+		if emu:read8(a) ~= 0 and emu:read8(a + 2) == at[1] and emu:read8(a + 3) == at[2] then return a end
+	end
+	return nil
+end
+
+-- Check everything first, then write, so a bad edit changes nothing. Returns a description, or nil and an error.
+local function applyEdits(edits)
+	local writes, text = {}, {}
+	for _, side in ipairs({ "att", "def" }) do
+		local e = edits[side]
+		if e then
+			local at = CFG[side .. "At"]
+			local a = findUnit(at)
+			if not a then return nil, string.format("no unit at (%d,%d) for %s", at[1], at[2], side) end
+			local kind = type(e.type) == "string" and UNITS[e.type] or e.type
+			if e.type and type(kind) ~= "number" then return nil, "unknown unit type " .. tostring(e.type) end
+			if e.hp and (e.hp < 1 or e.hp > 100) then return nil, "hp must be 1-100" end
+			if e.ammo and (e.ammo < 0 or e.ammo > 15) then return nil, "ammo must be 0-15" end
+			if kind then writes[#writes + 1] = { a, kind } end
+			-- HP is bits 0-6 and ammo bits 7-10 of the halfword at +4
+			local lo, hi = emu:read8(a + 4), emu:read8(a + 5)
+			local hp, ammo = e.hp or (lo & 0x7F), e.ammo or ((lo >> 7) | (hi & 7) << 1)
+			writes[#writes + 1] = { a + 4, hp | (ammo & 1) << 7 }
+			writes[#writes + 1] = { a + 5, (hi & 0xF8) | ammo >> 1 }
+			if e.terrain then writes[#writes + 1] = { TERRAIN_MAP + MAP_STRIDE * at[2] + at[1], e.terrain } end
+			text[#text + 1] = string.format("%s type=%s hp=%d ammo=%d terrain=%s", side, tostring(e.type or "same"), hp, ammo,
+				tostring(e.terrain or "same"))
+		end
+	end
+	for _, w in ipairs(writes) do emu:write8(w[1], w[2]) end
+	return table.concat(text, "; ")
 end
 
 local function pressing(r)
@@ -166,7 +222,16 @@ local function onFrame()
 	if r.count >= r.total then finish("done") end
 end
 
-function battle(name, slot)
+local function nextInQueue()
+	while queue and not rec do
+		local job = table.remove(queue.jobs, 1)
+		if not job then log("phase1: all done"); queue = nil; return end
+		log(string.format("phase1: %s (%d left after this)", job[1], #queue.jobs))
+		battle(job[1], queue.slot, job[2]) -- refuses captures that already exist, so a second run fills the gaps
+	end
+end
+
+function battle(name, slot, edits)
 	if rec then warn("already recording '" .. rec.name .. "'; call stop() first"); return end
 	if type(name) ~= "string" or not name:match("^[%w_%-]+$") or type(slot) ~= "number" then
 		warn('usage: battle("name", slot), e.g. battle("inf_inf_hq", 2); name: letters, digits, _ or -')
@@ -181,6 +246,7 @@ function battle(name, slot)
 	local old = io.open(dir .. "/meta.json", "rb")
 	if old then old:close(); warn(dir .. " already exists; choose another name"); return end
 	pcall(os.execute, 'mkdir -p "' .. dir .. '/shots"')
+	if edits and emu:getGameCode():find("AW2E", 1, true) == nil then warn("edits need Advance Wars 2 (USA)"); return end
 	local probe = io.open(dir .. "/oam.bin", "wb")
 	if not probe then warn("cannot write to " .. dir); return end
 	probe:close()
@@ -189,7 +255,16 @@ function battle(name, slot)
 	local ok, res = pcall(emu.loadStateSlot, emu, slot, 0)
 	if not ok or res == false then warn("could not load state slot " .. slot .. ": " .. tostring(res)); return end
 
+	local editText = ""
+	if edits then
+		local text, err = applyEdits(edits)
+		if not text then warn("edit refused: " .. err); return end
+		editText = text
+		log("edits: " .. text)
+	end
+
 	local r = {
+		editText = editText,
 		name = name, slot = slot, dir = dir, count = 0, vramBlocks = 0, bgBlocks = 0,
 		shots = CFG.screenshots, total = CFG.frames, pressAt = CFG.pressAt, pressFor = CFG.pressFor,
 		sawA = false, files = {},
@@ -205,7 +280,26 @@ function battle(name, slot)
 	log(string.format("slot %d loaded; recording %d frames -> %s (hands off the keyboard)", slot, r.total, dir))
 end
 
+-- Each test changes one thing compared with inf_inf_hq. ammo = 9 / 0 picks the main gun / the machine gun.
+function phase1(slot)
+	if rec or queue then warn("busy; call stop() first"); return end
+	if type(slot) ~= "number" then warn("usage: phase1(2)"); return end
+	queue = { slot = slot, jobs = {
+		{ "p1_kill", { def = { hp = 5 } } },
+		{ "p1_plain", { att = { terrain = 1 }, def = { terrain = 1 } } },
+		{ "p1_tank_inf", { att = { type = "tank", ammo = 9 } } },
+		{ "p1_inf_tank", { def = { type = "tank", ammo = 9 } } },
+		{ "p1_tank_tank", { att = { type = "tank", ammo = 9 }, def = { type = "tank", ammo = 9 } } },
+		{ "p1_tank_tank_noammo", { att = { type = "tank", ammo = 0 }, def = { type = "tank", ammo = 9 } } },
+		{ "p1_mech_tank", { att = { type = "mech", ammo = 3 }, def = { type = "tank", ammo = 9 } } },
+		{ "p1_bcopter_inf", { att = { type = "bcopter", ammo = 6 } } },
+		{ "p1_artillery_inf", { att = { type = "artillery", ammo = 9 } } },
+	} }
+	nextInQueue()
+end
+
 function stop()
+	queue = nil
 	if rec then finish("stop()") else log("not recording") end
 end
 
@@ -219,6 +313,6 @@ end
 -- Global ids, so re-loading this script replaces the callbacks instead of stacking them.
 if _BATTLE_FRAME_CB then callbacks:remove(_BATTLE_FRAME_CB) end
 if _BATTLE_KEYS_CB then callbacks:remove(_BATTLE_KEYS_CB) end
-_BATTLE_FRAME_CB = callbacks:add("frame", onFrame)
+_BATTLE_FRAME_CB = callbacks:add("frame", function() onFrame(); if queue then nextInQueue() end end)
 _BATTLE_KEYS_CB = callbacks:add("keysRead", onKeysRead)
 log('ready. Example: battle("inf_inf_hq", 2)')
