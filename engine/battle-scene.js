@@ -129,8 +129,9 @@
  *   D15 Fades can differ from the cartridge by rounding (up to 8 of 255 per channel).
  *   D16 The cartridge draws the soldiers of the CO's nation in the army's colour: Andy leading Green Earth gets Orange Star soldiers in green.
  *       AWBW's map sprites follow the army alone, so we draw each army's own soldiers whoever leads it.
- *   D17 The 15 armies AW2 doesn't have look exactly like Orange Star, untinted: soldiers, HP strip, cities and HQ. A stand-in for the first
- *       release; recoloured or custom art is a follow-up. Two such armies can only be told apart by their COs. Facing (D2) is still their own.
+ *   D17 The 15 armies AW2 doesn't have look exactly like Orange Star, untinted, wherever they have no art of their own: soldiers, units, HP strip,
+ *       cities and HQ. It goes picture by picture: add units/tank_rf and Red Fire's tank is its own while the rest stays borrowed. Muzzle
+ *       flashes, recoil and the like are always Orange Star's, so their art needs its guns in the same places. Facing (D2) is their own.
  *   D18 On a mountain, groups of 1 to 4 stand in different places when attacking (seen on the left) and defending (seen on the right) [p5_high_hp].
  *       It could depend on the side instead of the role; we go by the role.
  *   D19 A mech firing down from a mountain: only Orange Star's was recorded, attacking. The flash's place is assumed to follow the gun in the other nations.
@@ -202,9 +203,13 @@
     amberblossom: "ab", jadesun: "js", cobaltice: "ci", pinkcosmos: "pc", tealgalaxy: "tg", purplelightning: "pl", acidrain: "ar",
     whitenova: "wn", azureasteroid: "aa", noireclipse: "ne", silverclaw: "sc", umberwilds: "uw",
   };
-  // Whose art an army uses. AW2 has five armies; the other 15 borrow Orange Star's, colours included, until they have their own (D17).
-  const HAS_ART = new Set(["os", "bm", "ge", "yc", "bh"]);
-  const artOf = (army) => (HAS_ART.has(army) ? army : "os");
+  // AW2 has five armies. The other 15 use their own pictures where there are any and Orange Star's, colours included, for the rest (D17).
+  const AW2_ARMIES = new Set(["os", "bm", "ge", "yc", "bh"]), OTHER_ARMIES = Object.values(ARMY_NAMES).filter((a) => !AW2_ARMIES.has(a));
+  const codeOf = (army) => (AW2_ARMIES.has(army) || OTHER_ARMIES.includes(army) ? army : "os");  // whose name a picture carries
+  const measuredAs = (army) => (AW2_ARMIES.has(army) ? army : "os");                             // whose muzzle places and small habits it has
+  const BORROWS = new RegExp(`_(?:${OTHER_ARMIES.join("|")})(?=_|$)`);
+  const pictureName = (art, name) => (art[name] ? name : name.replace(BORROWS, "_os"));          // "units/tank_rf" -> "units/tank_os" if there is no tank_rf
+  const picture = (art, name) => art[pictureName(art, name)];
 
   // nameAt(x, y) returns AWBW's terrain name ("Plain", "Orange Star HQ"), or nothing off the map. null = a background we don't have.
   // Cities and HQs have a picture per nation [p3_own] [p3_both]; other properties have one for everybody [p2_bg].
@@ -222,7 +227,7 @@
     }
     const other = TERRAIN.find(([, tiles]) => tiles.test(name));
     if (other) return other[0];
-    const [, owner, kind] = /^(.*)(city|hq)$/.exec(name.replace(/comtower$/, "city")) || [], nation = owner === "neutral" ? owner : ARMY_NAMES[owner] && artOf(ARMY_NAMES[owner]);
+    const [, owner, kind] = /^(.*)(city|hq)$/.exec(name.replace(/comtower$/, "city")) || [], nation = owner === "neutral" ? owner : ARMY_NAMES[owner];
     return nation ? `${kind}_${nation}` : null;
   }
 
@@ -332,7 +337,7 @@
   };
   // A mech on a mountain keeps its gun level but still gets the flash of a downward shot, beside the level gun [p5_high_mech2_1]. D19
   const muzzleOf = (s) => {
-    const nation = artOf(s.army), level = MUZZLE[nation];
+    const nation = measuredAs(s.army), level = MUZZLE[nation];
     if (s.aim === "level") return level;
     return s.aim === "down" && s.unit === "mech" ? { flash: [level.casing[0] + 34, level.casing[1]], casing: level.casing } : MUZZLE_AIM[s.aim][nation];
   };
@@ -473,7 +478,7 @@
   const FLAK_FLASH = { level: [0, 1, 0, 1, 0, 1, 0, 1], up: [0, 1, 1, 0, 1, 0, 1, 0] }; // which of the two flashes each shot has
   const phase = (list, u) => list.reduce((a, b) => (u >= b[0] ? b : a));
   const HEAVY_RECOIL = { 5: -1, 6: -2, 7: -1, 8: -1 }; // dx by cell [p4_mdtank8_mdtank8] [p4_neotank9_neotank9]
-  const slowRecoil = (s) => s.unit === "neotank" || !/os|bm/.test(artOf(s.army));
+  const slowRecoil = (s) => s.unit === "neotank" || !/os|bm/.test(measuredAs(s.army));
   // Where the flashes of the cannon (or the anti-air's first shot; every second one is 4 px further and 5 higher) and the machine gun are, from the hull.
   // Tank: [p1_tank_tank] [p4_tank_1_2] [p4_tank_3_4] [p4_tank_4_5] [p4_tank_5_3] [p5_tank2]. The others: [p4_mdtank...] [p5_mdtank1] [p5_mdtank2] and
   // so on, and [p5_hp_recon_N] [p5_hp_antiair_N] for Green Earth, Yellow Comet and Black Hole.
@@ -754,7 +759,7 @@
     }
     if (!(vehicle && vehicle.ds)) for (const f in fireAt) {
       const add = (clip, [x, y] = [0, 0]) => clips.push({ clip, t: fireAt[f], x: spots[f][0] - shift + x, y: spots[f][1] + hover(f, fireAt[f]) + y, depth: spots[f][1] + (air ? 0.5 : 12) });
-      if (s.weapon === "cannon") add(vehicle.heavy ? "cannon_heavy" : "cannon", VEHICLE_MUZZLE[s.unit].cannon[artOf(s.army)]);
+      if (s.weapon === "cannon") add(vehicle.heavy ? "cannon_heavy" : "cannon", VEHICLE_MUZZLE[s.unit].cannon[measuredAs(s.army)]);
       if (SALVO.has(s.weapon)) { add("salvo_back"); add("salvo_front"); add("salvo_out"); clips[clips.length - 1].shakes = true; }
       if (s.weapon === "shell") add("artillery");
       if (s.weapon === "bazooka") { add("backblast"); add("rocket"); add("launch"); }
@@ -814,7 +819,7 @@
   // In a river the water hides the legs: separate drawings [bm_inf_os_inf4] [p3_natriver]
   // A mech with its machine gun is drawn as infantry [p4_mech0_infantry0] [p4_look_mech]
   // Its bazooka comes with drawings of its own. weapon: see plan()
-  const unitSheet = (s) => `units/${s.weapon === "bazooka" ? "mech" : "infantry"}_${artOf(s.army)}${s.bg === "river" ? "_river" : ""}`;
+  const unitSheet = (s) => `units/${s.weapon === "bazooka" ? "mech" : "infantry"}_${codeOf(s.army)}${s.bg === "river" ? "_river" : ""}`;
   // Aiming up or down has a sheet of its own with two cells, aim and fire. Soldiers raise or lower the gun 22 frames before they first
   // fire and keep it there; those who don't fire never do.
   const aimSheet = (s) => `${unitSheet(s)}_${s.aim}`;
@@ -866,10 +871,10 @@
   }
 
   // The crew has a pose of its own if it is going to use the machine gun, from the first frame [p1_tank_inf]
-  const vehicleSheet = (s) => `units/${s.unit}${s.weapon === "gun" && s.vehicle.main ? "_gun" : ""}_${artOf(s.army)}`;
+  const vehicleSheet = (s) => `units/${s.unit}${s.weapon === "gun" && s.vehicle.main ? "_gun" : ""}_${codeOf(s.army)}`;
   function vehicles(s, t, dx, out) {
-    const nation = artOf(s.army), sheet = vehicleSheet(s), dust = s.vehicle.heavy ? "dust_heavy" : "dust", [bw, bh, bx, by] = s.vehicle.box || [64, 64, 24, 12], order = SHOOT[s.name][s.n] || [], hop = hopAt(s, t);
-    if (s.vehicle.crew && s.attacking && nation !== "bh") out.push(mover(`units/${s.unit}_crew_${nation}`, 0, 32, s.vehicle.crew[0], s.vehicle.crew[1] + hop, 200));
+    const nation = measuredAs(s.army), sheet = vehicleSheet(s), dust = s.vehicle.heavy ? "dust_heavy" : "dust", [bw, bh, bx, by] = s.vehicle.box || [64, 64, 24, 12], order = SHOOT[s.name][s.n] || [], hop = hopAt(s, t);
+    if (s.vehicle.crew && s.attacking && nation !== "bh") out.push(mover(`units/${s.unit}_crew_${codeOf(s.army)}`, 0, 32, s.vehicle.crew[0], s.vehicle.crew[1] + hop, 200));
     s.spots.forEach(([x0, y0], f) => {
       if (s.falls[f] !== undefined && t >= s.falls[f]) return;
       let cell = 0, back = 0, img = sheet;
@@ -952,7 +957,7 @@
     return 0;
   }
   function ship(s, t, out) {
-    const nation = artOf(s.army), { x, pale } = s.placeOf(0, t), hop = hopAt(s, t), put = (img, cell, w, h, y, more) => out.push({ img, sx: cell * w, w, h, x, y: y + hop, depth: 0, pale, ...more });
+    const nation = codeOf(s.army), { x, pale } = s.placeOf(0, t), hop = hopAt(s, t), put = (img, cell, w, h, y, more) => out.push({ img, sx: cell * w, w, h, x, y: y + hop, depth: 0, pale, ...more });
     if (s.dived) return put(`units/sub_dive_${nation}`, wave(s, t), 64, 64, 80, { x: x + 16 });
     if (s.vehicle.ds) { // hull and waterline are cut from the same piece of the plane {0236add4} {0236ae00}
       const [w, h] = s.vehicle.box, y = s.spots[0][1];
@@ -968,7 +973,7 @@
 
   // Bombers and transport copters, or up to five fighters or copters
   function aircraft(s, t, out) {
-    const nation = artOf(s.army), sheet = `units/${s.unit}_${nation}`, [w, h, bx, by] = s.vehicle.box, gun = s.weapon === "copter_gun", raised = s.aim === "up";
+    const nation = measuredAs(s.army), sheet = `units/${s.unit}_${codeOf(s.army)}`, [w, h, bx, by] = s.vehicle.box, gun = s.weapon === "copter_gun", raised = s.aim === "up";
     s.spots.forEach(([, y0], f) => {
       const { x, y: level, pale, lost } = s.placeOf(f, t), y = level + hopAt(s, t); // lost: when it explodes
       if (t >= lost + s.vehicle.gone) return;
@@ -1059,13 +1064,13 @@
   }
 
   // Face, bar, number and stars. The strip and bar are mirrored on the right; the number and stars are not. The bar loses 1 px per 2 HP.
-  const stripOf = (s, L) => `hud/strip_${artOf(s.army)}${s.air ? "_air" : ""}_${L}`;
+  const stripOf = (s, L) => `hud/strip_${codeOf(s.army)}${s.air ? "_air" : ""}_${L}`;
   function drawStrip(px, s, art, t) {
     const off = slide(t);
     if (off >= 119) return;
     const hp = hpAt(s, t - 1), right = s.name === "right", dir = right ? off : -off;
     const L = right ? "R" : "L", at = s.air ? { strip: 130, face: 136, bar: 145, digits: 112, stars: 118 } : { strip: 0, face: 8, bar: 9, digits: 24, stars: 30 }; // an aircraft's strip is at the bottom
-    const strip = art[stripOf(s, L)], face = art[`face/${s.co}`];
+    const strip = picture(art, stripOf(s, L)), face = art[`face/${s.co}`];
     if (strip) blit(px, s.name, strip, 0, 0, strip.width, strip.height, -off, at.strip);
     if (face) blit(px, s.name, face, 0, 0, face.width, face.height, -off, at.face); // D10
     const bar = art["hud/bar_empty"], gone = 50 - Math.floor(hp / 2);
@@ -1083,28 +1088,29 @@
     if (evy >= 16) return px;
     for (const s of [p.left, p.right]) {
       // The sky slides past until the closing fade and repeats after 256 px [p4_fighter9_fighter9]
-      const bg = art[`bg/${s.picture}`], far = s.air || s.sea, wide = far ? 256 : 128, x = far ? -Math.min(151, Math.max(0, (t - 14) >> 1)) - (s.name === "right" ? 16 : 0) : s.shift ? -scroll(t) : 0, jump = jumpAt(s, t);
+      const bg = picture(art, `bg/${s.picture}`), far = s.air || s.sea, wide = far ? 256 : 128, x = far ? -Math.min(151, Math.max(0, (t - 14) >> 1)) - (s.name === "right" ? 16 : 0) : s.shift ? -scroll(t) : 0, jump = jumpAt(s, t);
       for (const y of jump < 0 ? [0, jump / 2] : [jump / 2]) for (const again of far ? [0, wide] : [0]) blit(px, s.name, bg, 0, 0, wide, bg ? bg.height : 0, x + again, y); // the first fills the rows uncovered below
       if (s.unit === "piperunner") blit(px, s.name, art["bg/pipe"], 0, 0, 128, 164, 0, jump / 2); // D39
-      for (const o of sprites(s, t)) if (soft || !o.blink || t % 2 === (p.odd ? 1 : 0)) blit(px, s.name, art[o.img], o.sx, 0, o.shown || o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink, o.glass);
+      for (const o of sprites(s, t)) if (soft || !o.blink || t % 2 === (p.odd ? 1 : 0)) blit(px, s.name, picture(art, o.img), o.sx, 0, o.shown || o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink, o.glass);
       drawStrip(px, s, art, t);
     }
     if (evy) for (let i = 0; i < px.length; i++) if ((i & 3) !== 3) px[i] -= (px[i] * evy) >> 4;
     return px;
   }
 
-  // The art a battle uses. Everything but the faces is required.
-  function needs(b) {
+  // The art a battle uses. Everything but the faces is required. art: what there is (any object with the names as keys);
+  // without it, the 15 armies AW2 doesn't have are taken to have nothing of their own.
+  function needs(b, art = {}) {
     const out = new Set(["hud/bar_empty", "hud/digits", "hud/stars_L", "hud/stars_R"]);
     const p = plan(b), bgs = pictures(b);
     [p.left, p.right].forEach((s, i) => {
-      if (s.sea) for (const part of s.dived ? ["_dive"] : ["", "_waves"]) out.add(`units/${s.unit}${part}_${artOf(s.army)}`);
+      if (s.sea) for (const part of s.dived ? ["_dive"] : ["", "_waves"]) out.add(`units/${s.unit}${part}_${codeOf(s.army)}`);
       else if (s.air) {
-        out.add(`units/${s.unit}_${artOf(s.army)}`);
-        if (s.weapon === "copter_gun") { out.add("fx/tank_mg"); if (s.aim === "up") out.add(`units/${s.unit}_${artOf(s.army)}_up`); }
+        out.add(`units/${s.unit}_${codeOf(s.army)}`);
+        if (s.weapon === "copter_gun") { out.add("fx/tank_mg"); if (s.aim === "up") out.add(`units/${s.unit}_${codeOf(s.army)}_up`); }
       } else if (s.vehicle) {
         out.add(vehicleSheet(s));
-        if (s.vehicle.crew && s.attacking && artOf(s.army) !== "bh") out.add(`units/${s.unit}_crew_${artOf(s.army)}`);
+        if (s.vehicle.crew && s.attacking && measuredAs(s.army) !== "bh") out.add(`units/${s.unit}_crew_${codeOf(s.army)}`);
         if (s.unit === "piperunner") out.add("bg/pipe");
         if (s.shift) out.add(s.vehicle.heavy ? "fx/dust_heavy" : "fx/dust");
         if (!s.vehicle.ds && (s.weapon === "gun" || s.weapon === "flak")) out.add(s.aim === "up" && s.unit !== "neotank" ? "fx/tank_mg_up" : "fx/tank_mg");
@@ -1122,14 +1128,14 @@
       out.add(`bg/${bgs[i]}`); out.add(stripOf(s, "LR"[i]));
       if (s.co && s.co !== "none") out.add(`face/${s.co}`);
     });
-    return [...out];
+    return [...new Set([...out].map((name) => pictureName(art, name)))];
   }
 
   // Why this battle can't be shown (text for a log or a settings panel), or null if it can
   function problem(b, art) {
     for (const s of [b.left, b.right]) if (!known(s.unit)) return `no scene for ${s.unit} yet`;
     if (weaponOf(b[b.attacker], b[b.attacker === "left" ? "right" : "left"]) === "none") return `${b[b.attacker].unit} can't attack that`;
-    const missing = needs(b).filter((k) => !art[k] && !k.startsWith("face/"));
+    const missing = needs(b, art).filter((k) => !art[k] && !k.startsWith("face/"));
     return missing.length ? "missing art: " + missing.join(", ") : null;
   }
 

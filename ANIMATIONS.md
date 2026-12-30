@@ -325,7 +325,7 @@ No recording can exist. Dual Strike's units and COs use the art of its ROM (`too
 
 - In engine: **Dual Strike's units:** Mega Tank, Piperunner, Black Boat, Black Bomb, Stealth (visible and hidden alike), Carrier
 - In engine: **Dual Strike's COs:** Grimm, Jake, Javier, Jugger, Kindle, Koal, Rachel, Sasha, Von Bolt
-- ☐ **The 15 other armies:** Orange Star's drawings for now (D17 in the engine)
+- ☐ **The 15 other armies:** Orange Star's drawings until they have their own, picture by picture (D17 in the engine)
 - In engine: **Terrain:** com towers look like cities, pipes like plains with a pipe under a Piperunner
 - ☐ **Terrain:** teleporters and other AWBW-only tiles
 

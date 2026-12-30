@@ -36,9 +36,14 @@ else BattleScene.play(canvas.getContext("2d"), BattleScene.plan(battle), art, { 
 
 ## Art
 
-Only the five AW2 armies (`os bm ge yc bh`) need art. The others are drawn as `os` for now (D17).
+Only the five AW2 armies (`os bm ge yc bh`) need art. The other 15 (`rf gs bd ab js ci pc tg pl ar wn aa ne sc uw`) can have their own, one
+picture at a time: any they lack is drawn as `os` (D17). Add `units/tank_rf`, `bg/city_rf` or `hud/strip_rf_L` with the size and cells listed
+below, and it is used; no code changes. Guns belong where Orange Star's are, since muzzle flashes appear at the same places. A unit
+spread over several pictures (`tank_`, `tank_gun_`, `tank_gun_..._up`) changes colours between battles until all of them are there. The same
+goes for a city's `_b` view and the `_rain` and `_snow` backgrounds.
 
-`art` maps a name to RGBA pixels (`{ width, height, data }`, e.g. an `ImageData`). `needs(battle)` lists what one battle uses.
+`art` maps a name to RGBA pixels (`{ width, height, data }`, e.g. an `ImageData`). `needs(battle, art)` lists what one battle uses;
+leave `art` out and the 15 armies are taken to have none of their own. To load on demand, pass an object with the names you could load as its keys.
 You supply the pictures. Everything is drawn as it looks on the **left**; the engine mirrors it, except the numbers and stars.
 
 | Name | Size | What |
