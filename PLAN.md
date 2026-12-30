@@ -451,10 +451,21 @@ So the counterattack's start seems to depend on the *attacker's* weapon. With th
 - `verify_scene.py` handles one battle at a time: all at once needed 11 GB of temporary space.
 - Not worked out: explosions the cartridge leaves out when there are many (D24), and which vehicle some counterattacks aim at (D21).
 
+**Aircraft** (2026-12-30): battle copter, transport copter, fighter, bomber, and missile trucks, anti-air and machine guns firing at them.
+- They fly over a sky of their own whatever the terrain, scrolling 1 px every 2 frames, with the HP strip at the bottom and no stars. They bob; bombers heave.
+- Group positions differ between attacker and defender (D29). Bombers and transport copters are one big drawing at any HP and sink out of sight when destroyed.
+- A counterattack starts 25 frames after the answering weapon's own time if machine guns attacked, 40 after anything else.
+- Air explosions have pictures of their own, don't blink and are left behind.
+- With an odd number of HP left and fewer shooters than targets, the first shooter aims at the one that would fall next. This explains the
+  counterattacks that seemed to pick a target at random, on the ground too (D21).
+- The cartridge draws a truck's missiles wrongly; we draw whole ones (D26).
+- Checked: `verify_scene.py`, 233 battles, all within its 99.5 % limit, mean 99.9 %.
+- New art files, so the art has to be imported again.
+
 **Next**
 0. ☑ `phase4()` in `tools/capture_battle.lua`: 97 recordings, slot 2, in a leaner format (RAM only as far as needed).
    ☑ `phase5()`: the gaps in `ANIMATIONS.md`, 297 recordings, slots 2, 7 and 8. The list is `tools/capture_jobs.lua`, made by `python3 tools/coverage.py --jobs`.
-   ☑ The engine for tank, artillery and the mech's bazooka. ☑ The other ground vehicles. ☐ Then air (with missiles firing), sea and the submerged sub.
+   ☑ The engine for tank, artillery and the mech's bazooka. ☑ The other ground vehicles. ☑ Aircraft, with missile trucks firing. ☐ Then sea and the submerged sub.
 1. ☑ Try it on the real site (author, 2026-12-30: works).
 2. ☐ Record `phase2()` in `tools/capture_battle.lua`: 97 recordings from save slots 2 and 4. All five armies attacking, defending and in a river; facing in
    the same column (D1, D2); 17 HP pairs for the `guess` entries (D6); backgrounds with and without a city nearby (D11); CO faces. Weather is not covered.

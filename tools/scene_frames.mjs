@@ -3,9 +3,9 @@
 // Optional in a battle: map, rows of AWBW terrain names, and tile: [x, y] in each side: the engine picks the background.
 //                       only: [t, ...], to render just these frames.
 // Writes outdir/<name>.rgb: every frame, 240x160x3 bytes.
-import { readFileSync, writeFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
-import { join, dirname, relative } from "node:path";
+import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,18 +30,13 @@ function readPng(file) { // 8-bit RGB or RGBA, not interlaced: what Pillow write
   for (let i = 0; i < w * h; i++) { data.set(out.subarray(i * bpp, i * bpp + 3), i * 4); data[i * 4 + 3] = bpp === 4 ? out[i * 4 + 3] : 255; }
   return { width: w, height: h, data };
 }
-const art = {};
-(function walk(dir) {
-  for (const f of readdirSync(dir)) {
-    const p = join(dir, f);
-    if (statSync(p).isDirectory()) walk(p); else if (f.endsWith(".png")) art[relative(join(root, "assets"), p).slice(0, -4)] = readPng(p);
-  }
-})(join(root, "assets"));
+const art = {}; // read when a battle first needs it: decoding every picture takes longer than drawing a battle
+const load = (k) => { const f = join(root, "assets", k + ".png"); if (!art[k] && existsSync(f)) art[k] = readPng(f); return art[k]; };
 
 const [file, out] = process.argv.slice(2);
 for (const [name, battle] of Object.entries(JSON.parse(readFileSync(file, "utf8")))) {
   if (battle.map) for (const s of [battle.left, battle.right]) s.bg = Scene.background((x, y) => (battle.map[y] || [])[x], ...s.tile);
-  const missing = Scene.needs(battle).filter((k) => !art[k]);
+  const missing = Scene.needs(battle).filter((k) => !load(k));
   if (missing.length) { console.error(`${name}: missing art ${missing}`); process.exitCode = 1; continue; }
   const plan = Scene.plan(battle), frames = battle.only || [...Array(Scene.FRAMES).keys()], buf = Buffer.alloc(frames.length * 240 * 160 * 3);
   for (const [n, t] of frames.entries()) {

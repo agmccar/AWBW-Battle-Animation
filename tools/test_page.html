@@ -63,6 +63,12 @@ Object.assign(PRESETS, {
   p4_mdtank8_mdtank8: { label: "Medium tanks", t0: 53, attacker: "left", left: side({ ...OS, unit: "mdtank" }, "plain", 1, 100, 73), right: side({ ...BM, unit: "mdtank" }, "plain", 1, 100, 45) },
   p4_neotank9_neotank9: { label: "Neotanks", t0: 53, attacker: "left", left: side({ ...OS, unit: "neotank" }, "plain", 1, 100, 73), right: side({ ...BM, unit: "neotank" }, "plain", 1, 100, 45) },
   p5_antiair1_antiair_1: { label: "Anti-airs", t0: 53, attacker: "left", left: side({ ...OS, unit: "antiair" }, "plain", 1, 100, 73), right: side({ ...BM, unit: "antiair" }, "plain", 1, 100, 54) },
+  p4_bcopter6_tank9: { label: "Copter v tank", t0: 53, attacker: "left", left: {"unit": "bcopter", "army": "os", "co": "andy", "bg": "plain", "stars": 1, "hp": 100, "hpAfter": 91}, right: {"unit": "tank", "army": "bm", "co": "olaf", "bg": "plain", "stars": 1, "hp": 100, "hpAfter": 45} },
+  p5_hp_bcopter_80: { label: "Copters", t0: 52, attacker: "left", left: {"unit": "bcopter", "army": "bm", "co": "olaf", "bg": "plain", "stars": 1, "hp": 80, "hpAfter": 56}, right: {"unit": "bcopter", "army": "ge", "co": "eagle", "bg": "plain", "stars": 1, "hp": 80, "hpAfter": 29} },
+  p4_fighter9_fighter9: { label: "Fighters", t0: 52, attacker: "left", left: {"unit": "fighter", "army": "os", "co": "andy", "bg": "plain", "stars": 1, "hp": 100, "hpAfter": 75}, right: {"unit": "fighter", "army": "bm", "co": "olaf", "bg": "plain", "stars": 1, "hp": 100, "hpAfter": 38} },
+  p4_bomber9_tank9: { label: "Bomber v tank", t0: 53, attacker: "left", left: {"unit": "bomber", "army": "os", "co": "andy", "bg": "plain", "stars": 1, "hp": 100, "hpAfter": 100}, right: {"unit": "tank", "army": "bm", "co": "olaf", "bg": "plain", "stars": 1, "hp": 100, "hpAfter": 4} },
+  p5_missiles1_bomber_1: { label: "Missiles v bomber", t0: 52, attacker: "left", left: {"unit": "missiles", "army": "os", "co": "andy", "bg": "plain", "stars": 1, "hp": 100, "hpAfter": 100}, right: {"unit": "bomber", "army": "bm", "co": "olaf", "bg": "plain", "stars": 1, "hp": 100, "hpAfter": 0} },
+  p5_kill_tcopter: { label: "Transport copter destroyed", t0: 52, attacker: "left", left: {"unit": "fighter", "army": "os", "co": "andy", "bg": "plain", "stars": 1, "hp": 100, "hpAfter": 100}, right: {"unit": "tcopter", "army": "bm", "co": "olaf", "ammo": 0, "bg": "plain", "stars": 1, "hp": 30, "hpAfter": 0} },
   p4_far_rockets_tank: { label: "Rockets v tank", t0: 53, attacker: "left", left: side({ ...OS, unit: "rockets" }, "plain", 1, 100, 100), right: side({ ...BM, unit: "tank" }, "plain", 1, 100, 27) },
   p4_far_artillery_tank: { label: "Artillery v tank", t0: 53, attacker: "left", left: side({ ...OS, unit: "artillery" }, "plain", 1, 100, 100), right: side({ ...BM, unit: "tank" }, "plain", 1, 100, 36) },
 });
@@ -127,7 +133,7 @@ function play() {
 for (const [name, p] of Object.entries(PRESETS)) { const b = document.createElement("button"); b.textContent = p.label; b.dataset.name = name; b.onclick = () => setBattle(p, name); $("presets").append(b); }
 const options = (l) => l.map((v) => `<option>${v}</option>`).join("");
 $("builder").innerHTML = ["left", "right"].map((s) => `<fieldset><legend>${s === "left" ? "Left" : "Right"}</legend>
-  <label for="${s}-unit">Unit</label><select id="${s}-unit">${options(["infantry", "mech", "recon", "tank", "mdtank", "neotank", "antiair", "artillery", "rockets", "missiles", "apc"])}</select>
+  <label for="${s}-unit">Unit</label><select id="${s}-unit">${options(["infantry", "mech", "recon", "tank", "mdtank", "neotank", "antiair", "artillery", "rockets", "missiles", "apc", "bcopter", "tcopter", "fighter", "bomber"])}</select>
   <label for="${s}-army">Army</label><select id="${s}-army">${options(Object.keys(ARMIES))}</select>
   <label for="${s}-bg">Terrain</label><select id="${s}-bg">${options(BGS)}</select>
   <label for="${s}-hp">HP before (1-100)</label><input type="number" id="${s}-hp" min="1" max="100">

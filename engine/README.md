@@ -3,7 +3,7 @@
 Redraws Advance Wars 2 (GBA) battle scenes, frame by frame, from rules measured on the cartridge. One plain JavaScript file with no
 dependencies and no game art. The AWBW userscript in this repo is one user of it; a replay viewer could be another.
 
-Infantry and mechs against each other only, so far. `../ANIMATIONS.md` lists every battle animation and which are recorded.
+Ground units and aircraft so far; no ships yet. `../ANIMATIONS.md` lists every battle animation and which are recorded.
 
 **Where the numbers come from, and where we deviate from the cartridge,** is written at the top of `battle-scene.js`, so it stays with the
 file when you copy it. Comments in the code cite a capture as `[inf_inf_hq]` and a deviation as `D1`.
@@ -52,7 +52,17 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `units/antiair_<army>`, `_up` | 7 cells of 64×64 | still, drive 1-3, brake, firing 1-2; `_up` with the gun raised |
 | `units/tank_gun_<army>_up`, `mdtank_gun_`, `neotank_gun_`, `recon_` | 3 cells of 64×64 | gun raised at a mountain or an aircraft: ready, firing, between shots |
 | `units/rockets_<army>` | 3 cells of 64×64 | still, blackened by the launch, after it |
-| `units/missiles_<army>` | 64×64 | still |
+| `units/missiles_<army>` | 3 cells of 64×64 | the same as `rockets_` |
+| `units/bcopter_<army>` | 3 cells of 72×72 | copter, turning rotor (drawn over it), firing the machine gun |
+| `units/bcopter_<army>_up` | 72×72 | firing the machine gun at an aircraft |
+| `units/fighter_<army>` | 3 cells of 68×64 | with missiles, without, propeller (Yellow Comet only, drawn over it) |
+| `units/bomber_<army>` | 128×128 | |
+| `units/tcopter_<army>` | 2 cells of 128×104 | the rotor in its two positions |
+| `fx/cop_back`, `cop_front`, `cop_rocket`, `jet_back`, `jet_rocket`, `missile_in`, `bomb_out`, `bomb_in` | see `CLIPS` | aircraft and missile truck weapons |
+| `fx/boom_air` | 5 cells of 64×64 | explosion in the air |
+| `fx/wreck` | 4 cells of 32×32 | smaller explosions on a falling bomber or transport copter |
+| `bg/sky` | 256×160 | behind every aircraft, whatever the terrain; repeats sideways |
+| `hud/strip_<army>_air_L`, `_R` | as `strip_` | HP strip of an aircraft, at the bottom |
 | `units/apc_<army>` | 64×72 | still, hull's top left corner at (0, 8) |
 | `units/artillery_<army>` | 8 cells of 64×64 | still, firing 1-7 |
 | `units/artillery_crew_<army>`, `rockets_crew_` | 32×32 | the soldier beside attacking artillery or rockets; Black Hole has none |

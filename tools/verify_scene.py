@@ -35,7 +35,7 @@ GE, YC, BH = (dict(unit="infantry", army=a, co=c) for a, c in (("ge", "eagle"), 
 
 def from_ram(name, left, right, bg_left="plain", bg_right="plain", stars=(1, 1)):
     """A battle whose HP is read from the capture; the attacker is on the left."""
-    ram = np.fromfile(ROOT / "captures" / name / "iwram.bin", np.uint8).reshape(-1, 0x8000)
+    ram = np.memmap(ROOT / "captures" / name / "iwram.bin", np.uint8, "r").reshape(-1, 0x8000)  # only the few bytes needed are read
     hp = lambda at: (int(ram[110, at]), int(ram[370, at]))
     return battle((left, bg_left, stars[0], *hp(0x5DA)), (right, bg_right, stars[1], *hp(0x5DE)), "left")
 
@@ -104,6 +104,23 @@ for _u in ("tank2", "recon2", "mdtank2", "neotank2", "antiair1", "artillery1", "
 for _w in ("rain", "snow"):
     BATTLES[f"p5_{_w}_tanks"] = {**recorded(f"p5_{_w}_tanks"), "weather": _w}
 
+# Aircraft: the sky and no stars, whatever they are over
+for _p in ("p1_bcopter_inf", "p4_antiair9_bcopter6", "p4_bcopter*", "p4_bomber9_tank9", "p4_far_missiles_*", "p4_fighter*", "p5_antiair1_[bft]*", "p5_bcopter[12]_[amr]*",
+           "p5_bomber1_[ai]*", "p5_fighter1_*", "p5_hp_bcopter_*", "p5_hp_fighter_*", "p5_hp_missiles_[2468]0", "p5_hp_bomber_*", "p5_hp_tcopter_*", "p5_kill_missiles", "p5_kill_tcopter",
+           "p5_lost_bcopter", "p5_lost_fighter", "p5_lost_bomber", "p5_missiles1_*", "p5_*2_[bt]copter_*", "p5_at_high_bcopter2", "p5_at_high_bomber1", "p5_high_air_*", "p5_river_air_*", "p5_rain_copter", "p5_snow_copter"):
+    for _d in sorted((ROOT / "captures").glob(_p)):
+        _n = _d.name
+        if "cruiser" in _n:
+            continue
+        _bgs, _st = (("plain", "mountain"), (1, 4)) if "at_high" in _n else (("mountain", "plain"), (4, 1)) if "high_air" in _n else (("river", "plain"), (0, 1)) if "river_air" in _n else \
+                    (("hq_os", "hq_bm"), (4, 4)) if _n == "p1_bcopter_inf" else (("plain", "plain"), (1, 1))
+        BATTLES[_n] = recorded(_n, _bgs, _st)
+        if "_rain_" in _n or "_snow_" in _n:
+            BATTLES[_n]["weather"] = _n.split("_")[1]
+
+
+START = [5, 8, 9, 10, 11, 18, 30, 31, 32, 33]
+
 
 def main():
     ap = argparse.ArgumentParser()
@@ -115,17 +132,25 @@ def main():
     for n in jobs:
         # One battle at a time: a battle's frames take 77 MB on disk while it is being compared.
         # Explosions blink on even or odd frames depending on when the recording began (D20): render both and keep the closer one.
-        with tempfile.TemporaryDirectory() as tmp:
-            (Path(tmp) / "b.json").write_text(json.dumps({n: jobs[n], n + "~": {**jobs[n], "odd": True}}))
-            subprocess.run(["node", str(ROOT / "tools/scene_frames.mjs"), f"{tmp}/b.json", tmp], check=True)
-            ours, odd = (np.fromfile(f"{tmp}/{n}{x}.rgb", np.uint8).reshape(-1, 160, 240, 3) for x in ("", "~"))
+        # The rotors of copters have a rhythm of their own: settle that first, on frames before anything is fired.
+        def render(*battles):
+            with tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "b.json").write_text(json.dumps({str(i): b for i, b in enumerate(battles)}))
+                subprocess.run(["node", str(ROOT / "tools/scene_frames.mjs"), f"{tmp}/b.json", tmp], check=True)
+                return [np.fromfile(f"{tmp}/{i}.rgb", np.uint8).reshape(-1, 160, 240, 3) for i in range(len(battles))]
+        copter = any("copter" in jobs[n][s]["unit"] for s in ("left", "right"))
+        early = render(*({**jobs[n], "only": START, "rotor": r} for r in ((False, True) if copter else (False,))))
         cap = ROOT / "captures" / n
         shots = {}
         get = lambda i: shots.setdefault(i, None) if shots.get(i) is not None else shots.update(
             {i: np.asarray(Image.open(cap / "shots" / f"{i:05d}.png").convert("RGB"))}) or shots[i]
+        diff = lambda a, b: int((np.maximum(a, b) - np.minimum(a, b) > 8).any(-1).sum())  # stays in bytes: 8 times less to move
         # captures start a frame or two apart: take the offset that fits the entrance best
-        t0 = min(range(49, 59), key=lambda o: sum(int((abs(ours[t].astype(int) - get(o + t)) > 8).any(-1).sum()) for t in (5, 8, 18, 30)))
-        misses = lambda t, img: (abs(img[t].astype(int) - get(t0 + t)) > 8).any(-1).sum()
+        t0 = min(range(49, 59), key=lambda o: sum(diff(img, get(o + t)) for t, img in zip(START, early[0])))
+        rotor = len(early) > 1 and sum(diff(img, get(t0 + t)) for t, img in zip(START, early[1])) < sum(diff(img, get(t0 + t)) for t, img in zip(START, early[0]))
+        ours, late = render({**jobs[n], "rotor": bool(rotor)}, {**jobs[n], "rotor": bool(rotor), "odd": True, "only": list(range(100, 334))})
+        odd = np.concatenate([ours[:100], late])  # nothing has exploded by frame 100
+        misses = lambda t, img: diff(img[t], get(t0 + t))
         bad = np.array([misses(t, ours) for t in range(len(ours))])
         blinks = [t for t in range(len(ours)) if (ours[t] != odd[t]).any()]
         if blinks and sum(misses(t, odd) for t in blinks) < bad[blinks].sum():

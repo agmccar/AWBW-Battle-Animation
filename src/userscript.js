@@ -159,11 +159,12 @@
       if (!(hp > 0 && hp <= 10) || !(after <= 10)) return { why: `${role}'s HP not known` };
       const player = P.players[u.units_players_id] || {}, x = Number(u.units_x), y = Number(u.units_y), t = tile(x, y);
       const army = P.colors[u.units_players_id] || u.countries_code || player.countries_code, co = norm(player.co_name);
-      const bg = background(x, y);
+      const unit = UNIT_NAMES[norm(u.units_name)] || norm(u.units_name);
+      const bg = Scene.flies(unit) ? "sky" : background(x, y); // aircraft are over the clouds wherever they are
       if (!bg) return { why: `no background for ${t ? t.terrain_name : "unknown terrain"}` };
       sides[role] = {
         id: String(now.units_id), x, y, span, copy: { ...u }, look: span.cloneNode(true), dies: !(after > 0),
-        unit: UNIT_NAMES[norm(u.units_name)] || norm(u.units_name), army, bg, stars: Number(t.terrain_defense) || 0,
+        unit, army, bg, stars: Number(t && t.terrain_defense) || 0,
         co, ammo: /^\d+$/.test(u.units_ammo) ? Number(u.units_ammo) : undefined, // before the shot; unknown counts as loaded
         hp: Math.ceil(hp) * 10, hpAfter: Math.min(Math.ceil(hp), Math.max(0, Math.ceil(after))) * 10, // AWBW shows whole HP only (D3)
       };
