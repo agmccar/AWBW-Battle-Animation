@@ -441,10 +441,20 @@ So the counterattack's start seems to depend on the *attacker's* weapon. With th
 - Not worked out: why some shots flash a neighbour too, and why a few counterattacks aim at another vehicle (D21).
 - New art files, so the art has to be imported again.
 
+**The other ground vehicles** (2026-12-30): recon, medium tank, neotank, anti-air, rockets, missiles (as targets) and APC (as target).
+- All stand in the tank's five places and keep its clock. Medium tank, neotank and anti-air raise more dust; the first two recoil 1 px further.
+- Machine gun fire destroys a vehicle 9 frames later than a cannon hit. A vehicle caught by a neighbour's machine gun fire flashes twice, not 12 times.
+- An APC is one big drawing at any HP; the five shots hit it in five places of its own.
+- Guns are raised at a mountain or an aircraft, with drawings of their own (tanks too; missing until now).
+- Rockets shake their own side when launching.
+- Checked: `verify_scene.py`, 149 battles, now comparing both blinking phases (D20). Two are under its 99.5 % limit, so it exits with an error: `p5_hp_recon_80` and `p5_at_high_recon2` (99.1 %, D21).
+- `verify_scene.py` handles one battle at a time: all at once needed 11 GB of temporary space.
+- Not worked out: explosions the cartridge leaves out when there are many (D24), and which vehicle some counterattacks aim at (D21).
+
 **Next**
 0. ☑ `phase4()` in `tools/capture_battle.lua`: 97 recordings, slot 2, in a leaner format (RAM only as far as needed).
    ☑ `phase5()`: the gaps in `ANIMATIONS.md`, 297 recordings, slots 2, 7 and 8. The list is `tools/capture_jobs.lua`, made by `python3 tools/coverage.py --jobs`.
-   ☑ The engine for tank, artillery and the mech's bazooka. ☐ Then the other vehicles, air, sea and the submerged sub.
+   ☑ The engine for tank, artillery and the mech's bazooka. ☑ The other ground vehicles. ☐ Then air (with missiles firing), sea and the submerged sub.
 1. ☑ Try it on the real site (author, 2026-12-30: works).
 2. ☐ Record `phase2()` in `tools/capture_battle.lua`: 97 recordings from save slots 2 and 4. All five armies attacking, defending and in a river; facing in
    the same column (D1, D2); 17 HP pairs for the `guess` entries (D6); backgrounds with and without a city nearby (D11); CO faces. Weather is not covered.

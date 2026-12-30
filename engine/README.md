@@ -45,14 +45,21 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `units/infantry_<army>` | 9 cells of 32×32 | aim, fire, run 1-6, ready. Also used for a mech with its machine gun |
 | `units/infantry_<army>_river` | same | the same, with the legs under water |
 | `units/infantry_<army>_up`, `_down`, `_river_up` | 2 cells of 32×32 | aim, fire, with the gun pointing up or down |
-| `units/mech_<army>`, `_river` | 9 cells of 32×32 | with the bazooka: aim, fire, recoil, run 1-6 |
-| `units/tank_<army>` | 9 cells of 64×64 | hull's top left corner at (24, 12): still, drive 1-3, brake, cannon 1-4 |
-| `units/tank_gun_<army>` | 6 cells of 64×64 | the same, crew at the machine gun: still, drive 1-3, brake, firing |
+| `units/mech_<army>`, `_river` | 10 cells of 32×32 | with the bazooka: aim, fire, recoil, run 1-6, spent |
+| `units/tank_<army>`, `mdtank_`, `neotank_` | 9 cells of 64×64 | hull's top left corner at (24, 12): still, drive 1-3, brake, cannon 1-4 |
+| `units/tank_gun_<army>`, `mdtank_gun_`, `neotank_gun_` | 6 cells of 64×64 | the same, crew at the machine gun: still, drive 1-3, brake, firing |
+| `units/recon_<army>` | 6 cells of 64×64 | the same as `tank_gun_` |
+| `units/antiair_<army>`, `_up` | 7 cells of 64×64 | still, drive 1-3, brake, firing 1-2; `_up` with the gun raised |
+| `units/tank_gun_<army>_up`, `mdtank_gun_`, `neotank_gun_`, `recon_` | 3 cells of 64×64 | gun raised at a mountain or an aircraft: ready, firing, between shots |
+| `units/rockets_<army>` | 3 cells of 64×64 | still, blackened by the launch, after it |
+| `units/missiles_<army>` | 64×64 | still |
+| `units/apc_<army>` | 64×72 | still, hull's top left corner at (0, 8) |
 | `units/artillery_<army>` | 8 cells of 64×64 | still, firing 1-7 |
-| `units/artillery_crew_<army>` | 32×32 | the soldier beside attacking artillery; Black Hole has none |
-| `fx/tank_mg`, `cannon`, `cannon_hit`, `backblast`, `launch`, `rocket`, `artillery`, `dust` | see `CLIPS` in the engine | effects, one cell per step |
+| `units/artillery_crew_<army>`, `rockets_crew_` | 32×32 | the soldier beside attacking artillery or rockets; Black Hole has none |
+| `fx/tank_mg`, `cannon`, `cannon_hit`, `backblast`, `launch`, `rocket`, `artillery`, `dust`, `dust_heavy`, `cannon_heavy`, `salvo_back`, `_front`, `_out`, `_in` | see `CLIPS` in the engine | effects, one cell per step |
 | `fx/shell` | 2 cells of 64×64 | a shell landing, first two steps |
-| `fx/boom` | 11 cells of 64×64 | explosion 1-9, a shell's burst 1-2. Not mirrored: stored as on the screen |
+| `fx/tank_mg_up` | 2 cells of 16×16 | muzzle flash of a raised gun |
+| `fx/boom` | 13 cells of 64×64 | explosion 1-9, a shell's burst 1-2, a rocket's 1-2. Not mirrored: stored as on the screen |
 | `fx/mg_aim` | 4 cells of 16×16 | muzzle flash a b aiming up, a b aiming down |
 | `bg/<name>_rain`, `bg/<name>_snow` | 128×160 | every background in weather |
 | `fx/mg` | 11 cells of 16×16 | flash a b, casing a b c end, hit 1a 1b 2a 2b, speck (8×8) |

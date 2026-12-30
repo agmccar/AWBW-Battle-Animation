@@ -146,6 +146,7 @@
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z]/g, "");
   const background = (x, y) => Scene.background((i, j) => (tile(i, j) || {}).terrain_name, x, y); // null = no such background yet
 
+  const UNIT_NAMES = { rocket: "rockets", missile: "missiles" }; // where the engine's name differs from AWBW's
   // Taken before AWBW handles the attack. Returns { battle, units } or { why } if no scene should play.
   function describe(res) {
     const sides = {};
@@ -162,7 +163,7 @@
       if (!bg) return { why: `no background for ${t ? t.terrain_name : "unknown terrain"}` };
       sides[role] = {
         id: String(now.units_id), x, y, span, copy: { ...u }, look: span.cloneNode(true), dies: !(after > 0),
-        unit: norm(u.units_name), army, bg, stars: Number(t.terrain_defense) || 0,
+        unit: UNIT_NAMES[norm(u.units_name)] || norm(u.units_name), army, bg, stars: Number(t.terrain_defense) || 0,
         co, ammo: /^\d+$/.test(u.units_ammo) ? Number(u.units_ammo) : undefined, // before the shot; unknown counts as loaded
         hp: Math.ceil(hp) * 10, hpAfter: Math.min(Math.ceil(hp), Math.max(0, Math.ceil(after))) * 10, // AWBW shows whole HP only (D3)
       };

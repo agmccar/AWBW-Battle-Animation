@@ -59,6 +59,11 @@ Object.assign(PRESETS, {
   p1_tank_tank: { label: "Tanks", t0: 53, attacker: "left", left: side({ ...OS, unit: "tank" }, "hq_os", 4, 100, 74), right: side({ ...BM, unit: "tank" }, "hq_bm", 4, 100, 63) },
   p1_mech_tank: { label: "Mech v tank", t0: 53, attacker: "left", left: side({ ...OS, unit: "mech" }, "hq_os", 4, 100, 68), right: side({ ...BM, unit: "tank" }, "hq_bm", 4, 100, 63) },
   p1_tank_inf: { label: "Tank v infantry", t0: 53, attacker: "left", left: side({ ...OS, unit: "tank" }, "hq_os", 4, 100, 96), right: side(BM, "hq_bm", 4, 100, 51) },
+  p4_recon0_recon0: { label: "Recons", t0: 53, attacker: "left", left: side({ ...OS, unit: "recon" }, "plain", 1, 100, 73), right: side({ ...BM, unit: "recon" }, "plain", 1, 100, 63) },
+  p4_mdtank8_mdtank8: { label: "Medium tanks", t0: 53, attacker: "left", left: side({ ...OS, unit: "mdtank" }, "plain", 1, 100, 73), right: side({ ...BM, unit: "mdtank" }, "plain", 1, 100, 45) },
+  p4_neotank9_neotank9: { label: "Neotanks", t0: 53, attacker: "left", left: side({ ...OS, unit: "neotank" }, "plain", 1, 100, 73), right: side({ ...BM, unit: "neotank" }, "plain", 1, 100, 45) },
+  p5_antiair1_antiair_1: { label: "Anti-airs", t0: 53, attacker: "left", left: side({ ...OS, unit: "antiair" }, "plain", 1, 100, 73), right: side({ ...BM, unit: "antiair" }, "plain", 1, 100, 54) },
+  p4_far_rockets_tank: { label: "Rockets v tank", t0: 53, attacker: "left", left: side({ ...OS, unit: "rockets" }, "plain", 1, 100, 100), right: side({ ...BM, unit: "tank" }, "plain", 1, 100, 27) },
   p4_far_artillery_tank: { label: "Artillery v tank", t0: 53, attacker: "left", left: side({ ...OS, unit: "artillery" }, "plain", 1, 100, 100), right: side({ ...BM, unit: "tank" }, "plain", 1, 100, 36) },
 });
 const STARS = { plain: 1, plain_city: 1, plain_mountain: 1, plain_road: 1, plain_sea: 1, wood: 2, mountain: 4, river: 0, road: 0, road_city: 0, road_mountain: 0, road_sea: 0, bridge: 0, shoal: 0,
@@ -122,7 +127,7 @@ function play() {
 for (const [name, p] of Object.entries(PRESETS)) { const b = document.createElement("button"); b.textContent = p.label; b.dataset.name = name; b.onclick = () => setBattle(p, name); $("presets").append(b); }
 const options = (l) => l.map((v) => `<option>${v}</option>`).join("");
 $("builder").innerHTML = ["left", "right"].map((s) => `<fieldset><legend>${s === "left" ? "Left" : "Right"}</legend>
-  <label for="${s}-unit">Unit</label><select id="${s}-unit">${options(["infantry", "mech", "tank", "artillery"])}</select>
+  <label for="${s}-unit">Unit</label><select id="${s}-unit">${options(["infantry", "mech", "recon", "tank", "mdtank", "neotank", "antiair", "artillery", "rockets", "missiles", "apc"])}</select>
   <label for="${s}-army">Army</label><select id="${s}-army">${options(Object.keys(ARMIES))}</select>
   <label for="${s}-bg">Terrain</label><select id="${s}-bg">${options(BGS)}</select>
   <label for="${s}-hp">HP before (1-100)</label><input type="number" id="${s}-hp" min="1" max="100">

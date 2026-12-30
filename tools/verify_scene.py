@@ -87,9 +87,22 @@ def recorded(name, bgs=("plain", "plain"), stars=(1, 1)):
 for _n in ("p1_tank_tank", "p1_tank_tank_noammo", "p1_inf_tank", "p1_tank_inf", "p1_mech_tank"):
     BATTLES[_n] = recorded(_n, ("hq_os", "hq_bm"), (4, 4))
 for _p in ("p4_tank_[1-5]_*", "p4_tank_hp_*", "p4_tankmg_*", "p4_far_artillery_*", "p4_tank9_artillery9", "p4_mech3_tank9",
-           "p5_lost_tank", "p5_tank2_tank_4"):
+           "p5_lost_tank", "p5_tank2_tank_4",
+           "p4_recon0_recon0", "p5_hp_recon_*", "p5_lost_recon", "p5_recon2_apc_2", "p5_recon2_infantry_1", "p5_mech[12]_recon_*", "p5_tank2_recon_5",
+           "p4_mdtank*", "p5_hp_mdtank_*", "p5_lost_mdtank", "p5_mdtank1_apc_1", "p5_mdtank2_apc_3", "p5_mdtank2_mdtank_*", "p5_mdtank2_mech_5", "p5_mech1_mdtank_4",
+           "p4_neotank*", "p5_hp_neotank_*", "p5_lost_neotank", "p5_neotank1_apc_1", "p5_neotank2_apc_3", "p5_neotank2_neotank_*", "p5_neotank2_mech_5",
+           "p4_antiair9_infantry0", "p5_hp_antiair_*", "p5_lost_antiair", "p5_antiair1_antiair_1", "p5_antiair1_apc_2",
+           "p4_far_rockets_*", "p5_hp_rockets_*", "p5_rockets1_apc_1", "p5_hp_missiles_*_def",
+           "p4_tank9_apc0", "p5_hp_apc_20_def", "p5_infantry2_apc_1", "p5_mech[12]_apc_2", "p5_tank2_apc_2", "p5_artillery1_apc_1"):
     for _d in sorted((ROOT / "captures").glob(_p)):
         BATTLES[_d.name] = recorded(_d.name)
+
+
+# firing up at soldiers on a mountain, and vehicles in weather
+for _u in ("tank2", "recon2", "mdtank2", "neotank2", "antiair1", "artillery1", "rockets1"):
+    BATTLES[f"p5_at_high_{_u}"] = recorded(f"p5_at_high_{_u}", ("plain_mountain", "mountain"), (1, 4))
+for _w in ("rain", "snow"):
+    BATTLES[f"p5_{_w}_tanks"] = {**recorded(f"p5_{_w}_tanks"), "weather": _w}
 
 
 def main():
@@ -98,30 +111,36 @@ def main():
     ap.add_argument("--save", help="write cartridge | ours | difference for the worst frame of each battle")
     a = ap.parse_args()
     jobs = {n: BATTLES[n] for n in a.names or BATTLES}
-    with tempfile.TemporaryDirectory() as tmp:
-        (Path(tmp) / "b.json").write_text(json.dumps(jobs))
-        subprocess.run(["node", str(ROOT / "tools/scene_frames.mjs"), f"{tmp}/b.json", tmp], check=True)
-        failed = False
-        for n in jobs:
-            ours = np.fromfile(f"{tmp}/{n}.rgb", np.uint8).reshape(-1, 160, 240, 3)
-            cap = ROOT / "captures" / n
-            shots = {}
-            get = lambda i: shots.setdefault(i, None) if shots.get(i) is not None else shots.update(
-                {i: np.asarray(Image.open(cap / "shots" / f"{i:05d}.png").convert("RGB"))}) or shots[i]
-            # captures start a frame or two apart: take the offset that fits the entrance best
-            t0 = min(range(49, 56), key=lambda o: sum(int((abs(ours[t].astype(int) - get(o + t)) > 8).any(-1).sum()) for t in (5, 8, 18, 30)))
-            bad = np.array([(abs(ours[t].astype(int) - get(t0 + t)) > 8).any(-1).sum() for t in range(len(ours))])
-            w = int(bad.argmax())
-            first = next((t for t in range(len(ours)) if bad[t]), None)
-            print(f"{n:16} t0={t0} perfect frames {int((bad == 0).sum())}/{len(bad)}  pixels {1 - bad.mean() / 38400:.3%}  "
-                  f"worst t={w} ({bad[w]} px)  first bad t={first}")
-            failed |= bad.mean() / 38400 > 0.005
-            if a.save:
-                Path(a.save).mkdir(parents=True, exist_ok=True)
-                s, o = get(t0 + w), ours[w]
-                d = np.where((abs(o.astype(int) - s) > 8).any(-1)[..., None], [255, 0, 255], s // 3).astype(np.uint8)
-                Image.fromarray(np.hstack([s, o, d])).save(f"{a.save}/{n}_{w:03d}.png")
-                np.save(f"{a.save}/{n}.npy", bad)
+    failed = False
+    for n in jobs:
+        # One battle at a time: a battle's frames take 77 MB on disk while it is being compared.
+        # Explosions blink on even or odd frames depending on when the recording began (D20): render both and keep the closer one.
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "b.json").write_text(json.dumps({n: jobs[n], n + "~": {**jobs[n], "odd": True}}))
+            subprocess.run(["node", str(ROOT / "tools/scene_frames.mjs"), f"{tmp}/b.json", tmp], check=True)
+            ours, odd = (np.fromfile(f"{tmp}/{n}{x}.rgb", np.uint8).reshape(-1, 160, 240, 3) for x in ("", "~"))
+        cap = ROOT / "captures" / n
+        shots = {}
+        get = lambda i: shots.setdefault(i, None) if shots.get(i) is not None else shots.update(
+            {i: np.asarray(Image.open(cap / "shots" / f"{i:05d}.png").convert("RGB"))}) or shots[i]
+        # captures start a frame or two apart: take the offset that fits the entrance best
+        t0 = min(range(49, 59), key=lambda o: sum(int((abs(ours[t].astype(int) - get(o + t)) > 8).any(-1).sum()) for t in (5, 8, 18, 30)))
+        misses = lambda t, img: (abs(img[t].astype(int) - get(t0 + t)) > 8).any(-1).sum()
+        bad = np.array([misses(t, ours) for t in range(len(ours))])
+        blinks = [t for t in range(len(ours)) if (ours[t] != odd[t]).any()]
+        if blinks and sum(misses(t, odd) for t in blinks) < bad[blinks].sum():
+            ours, bad = odd, np.array([misses(t, odd) if t in blinks else bad[t] for t in range(len(ours))])
+        w = int(bad.argmax())
+        first = next((t for t in range(len(ours)) if bad[t]), None)
+        print(f"{n:16} t0={t0} perfect frames {int((bad == 0).sum())}/{len(bad)}  pixels {1 - bad.mean() / 38400:.3%}  "
+              f"worst t={w} ({bad[w]} px)  first bad t={first}")
+        failed |= bad.mean() / 38400 > 0.005
+        if a.save:
+            Path(a.save).mkdir(parents=True, exist_ok=True)
+            s, o = get(t0 + w), ours[w]
+            d = np.where((abs(o.astype(int) - s) > 8).any(-1)[..., None], [255, 0, 255], s // 3).astype(np.uint8)
+            Image.fromarray(np.hstack([s, o, d])).save(f"{a.save}/{n}_{w:03d}.png")
+            np.save(f"{a.save}/{n}.npy", bad)
     sys.exit(int(failed))
 
 
