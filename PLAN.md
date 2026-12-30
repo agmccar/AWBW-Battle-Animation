@@ -486,7 +486,7 @@ So the counterattack's start seems to depend on the *attacker's* weapon. With th
 ## 9. Dual Strike units and COs
 
 *Advance Wars: Dual Strike* (DS) is where AWBW's six other units and nine other COs come from; the plan called them "AWBW-only" until now.
-From here on the goal is no longer cart accuracy but a good fit with AW2, with some creative liberty. Status: planned 2026-12-30, not started.
+From here on the goal is no longer cart accuracy but a good fit with AW2, with some creative liberty. Status (2026-12-30): steps 1 to 7 built, waiting for the author's eye; sound is left.
 
 Replaces older lines: §4 (Phase 4 and Later) and §5 on these units and COs, and §6's question on who draws them. Also settled by the author: the
 same-column rule (D1) stays as it is, the author does the release, and art for the 15 other armies is not made here (D17 stays until it arrives).
@@ -545,13 +545,13 @@ Closest AW2 unit, for the clock:
 - No Oozium: AWBW doesn't have it.
 
 ### Steps
-1. ☐ `tools/extract_ds.py`: ROM to frames, palettes and unit records. Checks itself against our AW2 art for the shared units.
-2. ☐ The nine CO faces. Smallest useful step: these COs have an empty white space today (D10).
-3. ☐ Com towers use the city; pipes use the plain.
-4. ☐ Units that only get hit: Black Boat, Black Bomb.
-5. ☐ Stealth, then Carrier: missiles close to AW2's.
-6. ☐ Mega Tank, then Piperunner: most parts and new effects.
-7. ☐ Engine list of decisions (new D numbers, citing DS table addresses), `ANIMATIONS.md`, `engine/README.md`, test page presets, mock page cases.
+1. ☑ `tools/extract_ds.py`: ROM to frames, palettes and unit records. Checks itself against our AW2 art for the shared units.
+2. ☑ The nine CO faces. Smallest useful step: these COs have an empty white space today (D10).
+3. ☑ Com towers use the city; pipes use the plain.
+4. ☑ Units that only get hit: Black Boat, Black Bomb.
+5. ☑ Stealth, then Carrier: missiles close to AW2's.
+6. ☑ Mega Tank, then Piperunner: most parts and new effects.
+7. ☑ Engine list of decisions (new D numbers, citing DS table addresses), `ANIMATIONS.md`, `engine/README.md`, test page presets, mock page cases.
 8. ☐ Sound for everything.
 
 **Done when:** every AWBW unit pairing plays a scene on the test and mock pages, `verify_scene.py` still passes for all 313 AW2 battles, and the author is happy with the look.

@@ -144,7 +144,7 @@
   // ------------------------------------------------------------------ from an attack to a battle
   const tile = (x, y) => (P.terrain[x] && P.terrain[x][y]) || (P.buildings[x] && P.buildings[x][y]) || null;
   const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z]/g, "");
-  const background = (x, y) => Scene.background((i, j) => (tile(i, j) || {}).terrain_name, x, y); // null = no such background yet
+  const background = (x, y) => Scene.background((i, j) => (tile(i, j) || {}).terrain_name, x, y); // null = no such background
 
   const UNIT_NAMES = { rocket: "rockets", missile: "missiles" }; // where the engine's name differs from AWBW's
   // Taken before AWBW handles the attack. Returns { battle, units } or { why } if no scene should play.

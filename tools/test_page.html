@@ -77,6 +77,21 @@ Object.assign(PRESETS, {
   p4_far_rockets_tank: { label: "Rockets v tank", t0: 53, attacker: "left", left: side({ ...OS, unit: "rockets" }, "plain", 1, 100, 100), right: side({ ...BM, unit: "tank" }, "plain", 1, 100, 27) },
   p4_far_artillery_tank: { label: "Artillery v tank", t0: 53, attacker: "left", left: side({ ...OS, unit: "artillery" }, "plain", 1, 100, 100), right: side({ ...BM, unit: "tank" }, "plain", 1, 100, 36) },
 });
+// Dual Strike's units: no recordings, so nothing to compare with
+Object.assign(PRESETS, {
+  ds_megatanks: { label: "Mega Tanks", attacker: "left", left: { unit: "megatank", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 70 }, right: { unit: "megatank", army: "bm", co: "sasha", bg: "plain", stars: 1, hp: 100, hpAfter: 50 } },
+  ds_megatank_inf: { label: "Mega Tank v infantry", attacker: "left", left: { unit: "megatank", army: "ge", co: "javier", bg: "plain", stars: 1, hp: 100, hpAfter: 90 }, right: { unit: "infantry", army: "bh", co: "jugger", bg: "plain", stars: 1, hp: 100, hpAfter: 30 } },
+  ds_megatank_lost: { label: "Mega Tank destroyed", attacker: "left", left: { unit: "mdtank", army: "os", co: "rachel", bg: "plain", stars: 1, hp: 100, hpAfter: 100 }, right: { unit: "megatank", army: "yc", co: "grimm", bg: "plain", stars: 1, hp: 40, hpAfter: 0 } },
+  ds_piperunner: { label: "Piperunner v tank", attacker: "left", left: { unit: "piperunner", army: "os", co: "rachel", bg: "plain", stars: 0, hp: 100, hpAfter: 100 }, right: { unit: "tank", army: "bm", co: "sasha", bg: "plain", stars: 1, hp: 100, hpAfter: 30 } },
+  ds_piperunner_air: { label: "Piperunner v fighter", attacker: "right", left: { unit: "fighter", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 30 }, right: { unit: "piperunner", army: "bh", co: "kindle", bg: "plain", stars: 0, hp: 100, hpAfter: 100 } },
+  ds_piperunner_lost: { label: "Piperunner destroyed", attacker: "left", left: { unit: "artillery", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 100 }, right: { unit: "piperunner", army: "ge", co: "javier", bg: "plain", stars: 0, hp: 100, hpAfter: 0 } },
+  ds_stealths: { label: "Stealths", attacker: "left", left: { unit: "stealth", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 60 }, right: { unit: "stealth", army: "bm", co: "sasha", bg: "plain", stars: 1, hp: 100, hpAfter: 50 } },
+  ds_stealth_tank: { label: "Stealth v tank", attacker: "left", left: { unit: "stealth", army: "yc", co: "grimm", bg: "plain", stars: 1, hp: 100, hpAfter: 90 }, right: { unit: "antiair", army: "bh", co: "vonbolt", bg: "plain", stars: 1, hp: 100, hpAfter: 30 } },
+  ds_carrier: { label: "Carrier v stealth", attacker: "left", left: { unit: "carrier", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 100 }, right: { unit: "stealth", army: "bm", co: "sasha", bg: "plain", stars: 1, hp: 100, hpAfter: 0 } },
+  ds_carrier_hit: { label: "Sub v Carrier", attacker: "left", left: { unit: "sub", army: "os", co: "rachel", bg: "plain", stars: 1, hp: 100, hpAfter: 100 }, right: { unit: "carrier", army: "bh", co: "koal", bg: "plain", stars: 1, hp: 100, hpAfter: 30 } },
+  ds_blackboat: { label: "Bomber v Black Boat", attacker: "left", left: { unit: "bomber", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 100 }, right: { unit: "blackboat", army: "bm", co: "sasha", bg: "plain", stars: 1, hp: 100, hpAfter: 0 } },
+  ds_blackbomb: { label: "Anti-air v Black Bomb", attacker: "left", left: { unit: "antiair", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 100 }, right: { unit: "blackbomb", army: "yc", co: "grimm", bg: "plain", stars: 1, hp: 100, hpAfter: 0 } },
+});
 const STARS = { plain: 1, plain_city: 1, plain_mountain: 1, plain_road: 1, plain_sea: 1, wood: 2, mountain: 4, river: 0, road: 0, road_city: 0, road_mountain: 0, road_sea: 0, bridge: 0, shoal: 0,
   airport: 3, port: 3, base: 3, silo: 3, city_neutral: 3, city_os: 3, city_bm: 3, city_ge: 3, city_yc: 3, city_bh: 3, hq_os: 4, hq_bm: 4, hq_ge: 4, hq_yc: 4, hq_bh: 4 }, BGS = Object.keys(STARS);
 
@@ -97,7 +112,7 @@ async function setBattle(b, name) {
   try { await Promise.all(S.needs(b).filter((k) => !art[k]).map(async (k) => { art[k] = await pixels(`../assets/${k}.png`); })); }
   catch (e) { $("msg").textContent = `${e.message}. Build the art with tools/build_assets.py, and open this page through a local server.`; return false; }
   if (mine !== ticket) return false;
-  battle = b; plan = S.plan(b); capture = name ? { name, t0: PRESETS[name].t0 } : null; shots.clear();
+  battle = b; plan = S.plan(b); capture = name && PRESETS[name].t0 ? { name, t0: PRESETS[name].t0 } : null; shots.clear();
   document.querySelectorAll("#presets button").forEach((x) => x.classList.toggle("on", x.dataset.name === name));
   for (const s of ["left", "right"]) for (const k of ["unit", "army", "bg", "hp", "hpAfter"]) $(`${s}-${k}`).value = b[s][k];
   $("attacker").value = b.attacker;
@@ -138,7 +153,7 @@ function play() {
 for (const [name, p] of Object.entries(PRESETS)) { const b = document.createElement("button"); b.textContent = p.label; b.dataset.name = name; b.onclick = () => setBattle(p, name); $("presets").append(b); }
 const options = (l) => l.map((v) => `<option>${v}</option>`).join("");
 $("builder").innerHTML = ["left", "right"].map((s) => `<fieldset><legend>${s === "left" ? "Left" : "Right"}</legend>
-  <label for="${s}-unit">Unit</label><select id="${s}-unit">${options(["infantry", "mech", "recon", "tank", "mdtank", "neotank", "antiair", "artillery", "rockets", "missiles", "apc", "bcopter", "tcopter", "fighter", "bomber", "battleship", "cruiser", "lander", "sub"])}</select>
+  <label for="${s}-unit">Unit</label><select id="${s}-unit">${options(["infantry", "mech", "recon", "tank", "mdtank", "neotank", "antiair", "artillery", "rockets", "missiles", "apc", "bcopter", "tcopter", "fighter", "bomber", "battleship", "cruiser", "lander", "sub", "megatank", "piperunner", "stealth", "carrier", "blackboat", "blackbomb"])}</select>
   <label for="${s}-army">Army</label><select id="${s}-army">${options(Object.keys(ARMIES))}</select>
   <label for="${s}-bg">Terrain</label><select id="${s}-bg">${options(BGS)}</select>
   <label for="${s}-hp">HP before (1-100)</label><input type="number" id="${s}-hp" min="1" max="100">

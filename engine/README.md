@@ -3,7 +3,7 @@
 Redraws Advance Wars 2 (GBA) battle scenes, frame by frame, from rules measured on the cartridge. One plain JavaScript file with no
 dependencies and no game art. The AWBW userscript in this repo is one user of it; a replay viewer could be another.
 
-All of Advance Wars 2's units; not the ones only AWBW has. `../ANIMATIONS.md` lists every battle animation and which are recorded.
+All of Advance Wars 2's units, and the six AWBW took from Advance Wars: Dual Strike, with that game's drawings on AW2's clock (D36-D42). `../ANIMATIONS.md` lists every battle animation and which are recorded.
 
 **Where the numbers come from, and where we deviate from the cartridge,** is written at the top of `battle-scene.js`, so it stays with the
 file when you copy it. Comments in the code cite a capture as `[inf_inf_hq]` and a deviation as `D1`.
@@ -71,6 +71,13 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `fx/splash_L`, `_R`, `splash_shell_L`, `_R` | 7 cells of 64×64 | water thrown up on each side; yellow from shells and rockets |
 | `bg/sky`, `bg/sea` | 256×164 | behind every aircraft and every ship, whatever the terrain; repeats sideways |
 | `hud/strip_<army>_air_L`, `_R` | as `strip_` | HP strip of an aircraft, at the bottom |
+| `units/megatank_<army>`, `megatank_gun_` | 6 and 3 cells of 108×120 | still, barrel 1-5 firing; still, machine gun firing a b |
+| `units/piperunner_<army>` | 3 cells of 67×75 | still, recoil 1-2 |
+| `units/stealth_<army>`, `blackbomb_` | 121×60, 128×79 | |
+| `units/blackboat_<army>`, `carrier_` | 146×76, 247×128 | hull |
+| `units/blackboat_waves_<army>`, `carrier_waves_` | 4 cells of the same size | the part at the waterline, drawn over the hull at the same place |
+| `fx/mega_flash`, `mega_mg`, `pipe_flash`, `pipe_shell` | see `CLIPS` | the Mega Tank's and Piperunner's weapons |
+| `bg/pipe` | 128×164 | the pipe under a Piperunner, drawn over any background |
 | `units/apc_<army>` | 64×72 | still, hull's top left corner at (0, 8) |
 | `units/artillery_<army>` | 8 cells of 64×64 | still, firing 1-7 |
 | `units/artillery_crew_<army>`, `rockets_crew_` | 32×32 | the soldier beside attacking artillery or rockets; Black Hole has none |
@@ -88,7 +95,7 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `hud/digits` | 11 cells of 56×24 | numbers 0-10 |
 | `hud/stars_L`, `hud/stars_R` | 5 cells of 52×18 | "DEF" with 0-4 stars, for each side |
 
-`../tools/build_assets.py` cuts these from your own captures, made with `../tools/capture_battle.lua`.
+`../tools/build_assets.py` cuts these from your own captures, made with `../tools/capture_battle.lua`. Then `../tools/extract_ds.py` adds Dual Strike's from its ROM.
 
 ## Changing it
 
