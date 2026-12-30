@@ -482,3 +482,85 @@ So the counterattack's start seems to depend on the *attacker's* weapon. With th
    ☑ recorded. ☑ `phase3()` too.
    ☑ Added to `build_assets.py`, the engine and the checks. ☑ Nell's face.
 3. ☑ Vehicles, then air, then sea.
+
+## 9. Dual Strike units and COs
+
+*Advance Wars: Dual Strike* (DS) is where AWBW's six other units and nine other COs come from; the plan called them "AWBW-only" until now.
+From here on the goal is no longer cart accuracy but a good fit with AW2, with some creative liberty. Status: planned 2026-12-30, not started.
+
+Replaces older lines: §4 (Phase 4 and Later) and §5 on these units and COs, and §6's question on who draws them. Also settled by the author: the
+same-column rule (D1) stays as it is, the author does the release, and art for the 15 other armies is not made here (D17 stays until it arrives).
+
+### Sources
+- The ROM, `../Advance Wars - Dual Strike (USA, Australia).nds`: SHA-1 equals the decomp's `AWRE`. Art is read from it locally and never committed.
+- `../advance-wars-dual-strike-decomp`, CC0, as the guide to the ROM's tables. The battle scene is overlay `ov002`. We read its notes and code, and change nothing in it.
+- melonDS, in `~/Games/ds/`. Not needed for now (see Checking).
+
+### What we found
+- **DS reuses AW2's battle drawings.** Compared with our own art: tank, neotank, rockets, fighter, artillery and recon have the same shapes in all five armies.
+  Colours are equal or differ in a few percent of pixels, except the Black Hole recon and fighter. So the new units already are in AW2's style and scale, without redrawing.
+- **One record per unit** (`data_ov002_0236b170`, 0x50 bytes): parts, palettes, frame lists with durations, positions, weapon effects. Art is in `/battle`.
+
+| Unit | Art files | Parts | Fires |
+|---|---|---|---|
+| Mega Tank | `035`, `037`, `039`; Black Hole `036`, `038`, `03a` | hull, gun, second gun | cannon, machine gun |
+| Piperunner | `062`, `063`; pipe `1e6` | base, turret, pipe | indirect |
+| Stealth | `087` | whole | missile |
+| Carrier | `054`, `055` | ship, waterline | missiles, at aircraft only |
+| Black Boat | `01e`, `01f` | boat, waterline | nothing |
+| Black Bomb | `020` | whole | nothing |
+
+- All six are one big drawing at any HP, like AW2's bomber and ships, with a palette for each of the five armies.
+- **CO faces:** the ROM has a 48×16 picture per CO, the size of our AW2 eye strips and in the same style (ARM9 `0x021298b8`, palettes `0x02131fb8`).
+
+### Decisions (author, 2026-12-30)
+
+| Topic | Decision |
+|---|---|
+| Size | Full size, 1:1 pixels. DS shrinks the ground and sea ones to 75 %; we don't |
+| Motion | AW2's clock (scene length, HP countdown, firing slots) from the closest AW2 unit; recoil, gun frames and missile paths from DS |
+| Effects | AW2's where one fits; DS's only where AW2 has nothing equal |
+| Pipes | AW2's plain with DS's pipe under the Piperunner |
+| Com towers | AW2's city stands in |
+| Hidden Stealth | Looks the same as a visible one, as in DS |
+| Checking | Built from the ROM's tables, then judged by the author on the test page. No recordings |
+| Sound | After this section, for all units in one pass, with DS sounds for weapons AW2 lacks |
+
+Closest AW2 unit, for the clock:
+
+| Unit | Attacks like | Is hit like |
+|---|---|---|
+| Mega Tank | Md. Tank | Md. Tank, but one drawing |
+| Piperunner | Rockets | Md. Tank, but one drawing |
+| Stealth | Fighter | Bomber |
+| Carrier | Missiles | Battleship |
+| Black Boat | - | Lander |
+| Black Bomb | - | Bomber |
+
+### Assumptions
+- COs who are in both games keep their AW2 face. The nine new ones (Jake, Rachel, Sasha, Javier, Grimm, Kindle, Jugger, Koal, Von Bolt) get DS's, in their normal outfit.
+- The 15 other armies use Orange Star's new units, as they do the rest (D17).
+- A Black Bomb's explosion happens on the map and gets no scene; attacks on a Black Bomb do.
+- Which units can attack which, and with which weapon, follows AWBW, not DS.
+- No Oozium: AWBW doesn't have it.
+
+### Steps
+1. ☐ `tools/extract_ds.py`: ROM to frames, palettes and unit records. Checks itself against our AW2 art for the shared units.
+2. ☐ The nine CO faces. Smallest useful step: these COs have an empty white space today (D10).
+3. ☐ Com towers use the city; pipes use the plain.
+4. ☐ Units that only get hit: Black Boat, Black Bomb.
+5. ☐ Stealth, then Carrier: missiles close to AW2's.
+6. ☐ Mega Tank, then Piperunner: most parts and new effects.
+7. ☐ Engine list of decisions (new D numbers, citing DS table addresses), `ANIMATIONS.md`, `engine/README.md`, test page presets, mock page cases.
+8. ☐ Sound for everything.
+
+**Done when:** every AWBW unit pairing plays a scene on the test and mock pages, `verify_scene.py` still passes for all 313 AW2 battles, and the author is happy with the look.
+
+### Risks
+
+| Risk | Response |
+|---|---|
+| The Mega Tank fills its half; flashes and falling parts may be cut off | Place it by eye on the test page; the author judges |
+| Effects drawn for five small targets look wrong on one big one | AW2's bomber and ships already have five hit places on one drawing; do the same |
+| DS paths are made for a 3D camera | Use their directions and timing, fit the distances to AW2's flat scene |
+| The art import grows and mixes two games | One folder as now; the script skips a battle whose art is missing, so AW2 art alone keeps working |
