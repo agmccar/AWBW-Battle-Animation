@@ -9,6 +9,7 @@
       cd battle_animation && python3 -m http.server 8123 --bind 127.0.0.1
       http://127.0.0.1:8123/tools/test_page.html
   URL parameters:  ?preset=inf_inf_hq   &f=120 (hold frame 120)   &speed=2   &scale=2
+                   &hidden=right (or left, or left,right: Sonja's hidden HP, D44)   &bar=full | empty | static
   The mock AWBW board (units, attacks through the userscript, held results) is added with the userscript.
 -->
 <style>
@@ -20,6 +21,7 @@
   canvas { background: #000; image-rendering: pixelated; display: block; }
   fieldset { border: 1px solid #666; display: grid; grid-template-columns: auto auto; gap: 4px 8px; }
   input[type=number] { width: 60px; } #slider { width: min(720px, 90vw); }
+  body:not(.hiding) .sonja, .hiding .usual { display: none; }
   button.on { outline: 2px solid #8bf; } #msg { color: #fb8; min-height: 1.4em; }
 </style>
 </head>
@@ -27,14 +29,19 @@
 <h1>Battle scene test page</h1>
 <div class="row" id="presets"></div>
 <div class="views">
-  <figure><figcaption>Ours</figcaption><canvas id="ours" width="240" height="160"></canvas></figure>
-  <figure><figcaption>Cartridge</figcaption><canvas id="cart" width="240" height="160"></canvas></figure>
-  <figure><figcaption>Difference: <span id="diffn">no capture</span></figcaption><canvas id="diff" width="240" height="160"></canvas></figure>
+  <figure><figcaption><span class="usual">Ours</span><span class="sonja">Normal</span></figcaption><canvas id="ours" width="240" height="160"></canvas></figure>
+  <figure><figcaption><span class="usual">Cartridge</span><span class="sonja">Static</span></figcaption><canvas id="cart" width="240" height="160"></canvas></figure>
+  <figure><figcaption><span class="usual">Difference: <span id="diffn">no capture</span></span><span class="sonja">Blinking</span></figcaption><canvas id="diff" width="240" height="160"></canvas></figure>
 </div>
 <div class="row">
   <button id="play">Play</button><button id="back">◀ Frame</button><button id="fwd">Frame ▶</button>
   <input type="range" id="slider" min="0" value="0" aria-label="Frame"><span id="fno"></span>
   <label>Speed <select id="speed"><option value="0.25">¼x</option><option value="1" selected>1x</option><option value="2">2x</option></select></label>
+</div>
+<div class="row">HP hidden (Sonja):
+  <label><input type="checkbox" id="hide-left"> Left</label>
+  <label><input type="checkbox" id="hide-right"> Right</label>
+  <label>Bar <select id="bar"><option value="full">Full</option><option value="empty">Empty</option><option value="static">Static</option></select></label>
 </div>
 <div class="row" id="builder"></div>
 <div id="msg" role="status"></div>
@@ -92,6 +99,16 @@ Object.assign(PRESETS, {
   ds_blackboat: { label: "Bomber v Black Boat", attacker: "left", left: { unit: "bomber", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 100 }, right: { unit: "blackboat", army: "bm", co: "sasha", bg: "plain", stars: 1, hp: 100, hpAfter: 0 } },
   ds_blackbomb: { label: "Anti-air v Black Bomb", attacker: "left", left: { unit: "antiair", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 100 }, right: { unit: "blackbomb", army: "yc", co: "grimm", bg: "plain", stars: 1, hp: 100, hpAfter: 0 } },
 });
+// Hidden HP (D44): these switch the setting on for the sides in `hide`
+const V = (unit, army, co, hp, hpAfter, stars = 1) => ({ unit, army, co, bg: "plain", stars, hp, hpAfter });
+Object.assign(PRESETS, {
+  sonja_inf_def: { label: "Sonja: 3 HP infantry attacked", hide: ["right"], attacker: "left", left: V("infantry", "os", "andy", 100, 90), right: V("infantry", "yc", "sonja", 30, 10) },
+  sonja_inf_att: { label: "Sonja: 3 HP infantry attacks", hide: ["left"], attacker: "left", left: V("infantry", "yc", "sonja", 30, 10), right: V("infantry", "os", "andy", 100, 80) },
+  sonja_tanks: { label: "Sonja: tanks", hide: ["right"], attacker: "left", left: V("tank", "os", "andy", 100, 80), right: V("tank", "yc", "sonja", 70, 30) },
+  sonja_copter: { label: "Sonja: copter v tank", hide: ["left"], attacker: "left", left: V("bcopter", "yc", "sonja", 50, 40), right: V("tank", "os", "andy", 100, 70) },
+  sonja_ship: { label: "Sonja: cruiser v sub", hide: ["right"], attacker: "left", left: V("sub", "os", "andy", 100, 80, 0), right: V("cruiser", "yc", "sonja", 60, 30, 0) },
+  sonja_lost: { label: "Sonja: tank destroyed", hide: ["right"], attacker: "left", left: V("mdtank", "os", "andy", 100, 100), right: V("tank", "yc", "sonja", 40, 0) },
+});
 const STARS = { plain: 1, plain_city: 1, plain_mountain: 1, plain_road: 1, plain_sea: 1, wood: 2, mountain: 4, river: 0, road: 0, road_city: 0, road_mountain: 0, road_sea: 0, bridge: 0, shoal: 0,
   airport: 3, port: 3, base: 3, silo: 3, city_neutral: 3, city_os: 3, city_bm: 3, city_ge: 3, city_yc: 3, city_bh: 3, hq_os: 4, hq_bm: 4, hq_ge: 4, hq_yc: 4, hq_bh: 4 }, BGS = Object.keys(STARS);
 
@@ -108,22 +125,33 @@ async function pixels(src) {
 
 // every picture there is, so that armies with art of their own show it (D17)
 const listed = fetch("../assets/manifest.json").then((r) => r.json()).then(({ files }) => Object.fromEntries(files.map((f) => [f, true]))).catch(() => ({}));
-let battle, plan, capture = null, t = 0, playing = false, ticket = 0;
-async function setBattle(b, name) {
+let battle, battleName, plan, others = null, capture = null, t = 0, playing = false, ticket = 0;
+const SIDES = ["left", "right"];
+// The three views with hidden HP: the same battle normal, with static and blinking
+function versions(b) {
+  const hide = SIDES.filter((s) => $(`hide-${s}`).checked);
+  if (!hide.length) return [b];
+  return [null, "static", "blink"].map((hidden) => ({ ...b, ...Object.fromEntries(hide.map((s) => [s, { ...b[s], co: "sonja", ...(hidden && { hidden, hiddenBar: $("bar").value }) }])) }));
+}
+async function setBattle(b, name, at = 0) {
   const mine = ++ticket; pause(); $("msg").textContent = "";
-  try { await Promise.all(S.needs(b, await listed).filter((k) => !art[k]).map(async (k) => { art[k] = await pixels(`../assets/${k}.png`); })); }
+  const all = versions(b);
+  try { const have = await listed; await Promise.all([...new Set(all.flatMap((v) => S.needs(v, have)))].filter((k) => !art[k]).map(async (k) => { art[k] = await pixels(`../assets/${k}.png`); })); }
   catch (e) { $("msg").textContent = `${e.message}. Build the art with tools/build_assets.py, and open this page through a local server.`; return false; }
   if (mine !== ticket) return false;
-  battle = b; plan = S.plan(b); capture = name && PRESETS[name].t0 ? { name, t0: PRESETS[name].t0 } : null; shots.clear();
+  battle = b; battleName = name; [plan, ...others] = all.map(S.plan); if (!others.length) others = null; capture = !others && name && PRESETS[name].t0 ? { name, t0: PRESETS[name].t0 } : null; shots.clear();
+  document.body.classList.toggle("hiding", !!others);
   document.querySelectorAll("#presets button").forEach((x) => x.classList.toggle("on", x.dataset.name === name));
   for (const s of ["left", "right"]) for (const k of ["unit", "army", "bg", "hp", "hpAfter"]) $(`${s}-${k}`).value = b[s][k];
   $("attacker").value = b.attacker;
-  await show(0); return true;
+  await show(at); return true;
 }
-async function show(n) {
+// soft: as BattleScene.play() draws at any speed but 1 (D20)
+async function show(n, soft) {
   t = Math.max(0, Math.min(S.FRAMES - 1, n)); $("slider").value = t; $("fno").textContent = `frame ${t} / ${S.FRAMES - 1}`;
-  const mine = t, who = ticket, ours = S.draw(plan, art, t);
+  const mine = t, who = ticket, ours = S.draw(plan, art, t, soft);
   ctx.ours.putImageData(new ImageData(ours, 240, 160), 0, 0);
+  if (others) { ["cart", "diff"].forEach((id, i) => ctx[id].putImageData(new ImageData(S.draw(others[i], art, t, soft), 240, 160), 0, 0)); return; }
   if (!capture) { ctx.cart.clearRect(0, 0, 240, 160); ctx.diff.clearRect(0, 0, 240, 160); $("diffn").textContent = "no capture"; return; }
   let theirs = shots.get(t);
   if (!theirs) {
@@ -148,11 +176,13 @@ function play() {
   requestAnimationFrame(function tick(now) {
     if (!playing) return;
     const n = from + Math.floor(Math.max(0, now - start) / 1000 * S.FPS * speed);
-    if (n !== t) show(n);
+    if (n !== t) show(n, speed !== 1);
     if (n >= S.FRAMES - 1) pause(); else requestAnimationFrame(tick);
   });
 }
-for (const [name, p] of Object.entries(PRESETS)) { const b = document.createElement("button"); b.textContent = p.label; b.dataset.name = name; b.onclick = () => setBattle(p, name); $("presets").append(b); }
+function hideFor(p) { if (p.hide) for (const s of SIDES) $(`hide-${s}`).checked = p.hide.includes(s); } // other presets leave the setting alone
+for (const id of ["hide-left", "hide-right", "bar"]) $(id).onchange = async () => { const going = playing; if (battle && await setBattle(battle, battleName, t) && going) play(); };
+for (const [name, p] of Object.entries(PRESETS)) { const b = document.createElement("button"); b.textContent = p.label; b.dataset.name = name; b.onclick = () => { hideFor(p); setBattle(p, name); }; $("presets").append(b); }
 const options = (l) => l.map((v) => `<option>${v}</option>`).join("");
 $("builder").innerHTML = ["left", "right"].map((s) => `<fieldset><legend>${s === "left" ? "Left" : "Right"}</legend>
   <label for="${s}-unit">Unit</label><select id="${s}-unit">${options(["infantry", "mech", "recon", "tank", "mdtank", "neotank", "antiair", "artillery", "rockets", "missiles", "apc", "bcopter", "tcopter", "fighter", "bomber", "battleship", "cruiser", "lander", "sub", "megatank", "piperunner", "stealth", "carrier", "blackboat", "blackbomb"])}</select>
@@ -173,8 +203,11 @@ $("slider").max = S.FRAMES - 1; $("slider").oninput = (e) => { pause(); show(Num
 $("speed").value = ["0.25", "1", "2"].includes(q.get("speed")) ? q.get("speed") : "1";
 (async () => {
   const name = PRESETS[q.get("preset")] ? q.get("preset") : "inf_inf_hq";
+  hideFor(PRESETS[name]);
+  if (q.has("hidden")) for (const s of SIDES) $(`hide-${s}`).checked = q.get("hidden").split(",").includes(s);
+  if (["full", "empty", "static"].includes(q.get("bar"))) $("bar").value = q.get("bar");
   if (await setBattle(PRESETS[name], name) && q.has("f")) await show(Number(q.get("f")));
-  document.title = "READY " + $("diffn").textContent;
+  document.title = "READY " + (others ? "hidden HP" : $("diffn").textContent);
 })();
 </script>
 </body>
