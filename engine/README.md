@@ -101,7 +101,7 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `face/<co>` | 48×16 | the CO's eyes; optional |
 | `hud/bar_empty` | the bar | the bar when empty |
 | `hud/digits` | 11 cells of 56×24 | numbers 0-10 |
-| `hud/no_signal` | 33×8 | label on the TV noise; only needed for `hidden: "unit"`, and for `hidden: "hp"` when the unit is destroyed |
+| `hud/no_signal` | any, now 81×15 | label on the TV noise; only needed for `hidden: "unit"`, and for `hidden: "hp"` when the unit is destroyed |
 | `hud/stars_L`, `hud/stars_R` | 5 cells of 52×18 | "DEF" with 0-4 stars, for each side |
 
 `../tools/build_assets.py` cuts these from your own captures, made with `../tools/capture_battle.lua`. Then `../tools/extract_ds.py` adds Dual Strike's from its ROM. Both also make the `unknown` army's.
