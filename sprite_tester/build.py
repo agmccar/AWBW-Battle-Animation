@@ -18,6 +18,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sheets  # noqa: E402
+from templates import template  # noqa: E402
 
 ROOT, SITE, DIST = HERE.parent, HERE / "site", HERE / "dist"
 ART = ROOT / "assets"
@@ -56,11 +57,15 @@ def read_art():
     return names, kinds
 
 
-def pack(file, names):
+def pack(file, members):
+    """members: name in the zip -> its bytes"""
     with zipfile.ZipFile(DIST / "packs" / f"{file}.zip", "w", zipfile.ZIP_DEFLATED) as z:
-        for n in names:
-            info = zipfile.ZipInfo(n + ".png", (2000, 1, 1, 0, 0, 0)); info.external_attr = 0o644 << 16  # the same art gives the same zip
-            z.writestr(info, (ART / (n + ".png")).read_bytes(), zipfile.ZIP_DEFLATED)
+        for n, data in members.items():
+            info = zipfile.ZipInfo(n, (2000, 1, 1, 0, 0, 0)); info.external_attr = 0o644 << 16  # the same art gives the same zip
+            z.writestr(info, data, zipfile.ZIP_DEFLATED)
+
+
+def pngs(names): return {n + ".png": (ART / (n + ".png")).read_bytes() for n in names}
 
 
 def pack_link(file, label):
@@ -69,9 +74,12 @@ def pack_link(file, label):
 
 def downloads(names, kinds):
     armies = [a for a in sheets.ARMIES if any(split(n)[1] == a for n in names)]
-    pack("everything", names)
-    for a in armies: pack("army_" + a, [n for n in names if split(n)[1] == a])
-    for u in sheets.UNITS: pack("unit_" + u, [n for n in names if unit_of(n) == u])
+    pack("everything", pngs(names))
+    for a in armies: pack("army_" + a, pngs(n for n in names if split(n)[1] == a))
+    for u in sheets.UNITS: pack("unit_" + u, pngs(n for n in names if unit_of(n) == u))
+    new = [a for a in sheets.ARMIES if a not in armies]
+    blank = {n: template(ART / (n + ".png"), kinds[split(n)[0]]["cells"]) for n in names if split(n)[1] == "os"}
+    for a in new: pack("template_" + a, {split(n)[0].replace("*", a) + ".aseprite": data for n, data in blank.items()})
 
     def table(group):
         rows = "".join(f'<tr><td><a href="art/{n}.png" download>{n.split("/")[1]}.png</a></td><td>{kinds[split(n)[0]]["w"]}x{kinds[split(n)[0]]["h"]}</td>'
@@ -89,6 +97,7 @@ def downloads(names, kinds):
     return {"COUNT": str(len(names)), "PACK_ALL": pack_link("everything", "All images"),
             "PACK_ARMIES": "".join(f"<li>{pack_link('army_' + a, sheets.ARMIES[a])}</li>\n" for a in armies),
             "PACK_UNITS": "".join(f"<li>{pack_link('unit_' + u, label)}</li>\n" for u, label in sheets.UNITS.items()),
+            "PACK_TEMPLATES": "".join(f"<li>{pack_link('template_' + a, sheets.ARMIES[a])}</li>\n" for a in new),
             "UNIT_SHEETS": units, "OTHER_SHEETS": "".join(section(t, g) for t, g in groups)}
 
 

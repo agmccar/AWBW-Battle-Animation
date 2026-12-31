@@ -28,7 +28,7 @@ If you clear the browser data for this site, you also delete your files. Keep a 
 
 <h2 id="guide">Art guide</h2>
 <ul>
-<li><b>Files:</b> Use PNG files. Each file must have the exact size in the table below. A sheet is one row of cells. All cells in a sheet have the same size, with no space between them.</li>
+<li><b>Files:</b> Use PNG files or <a href="#aseprite">Aseprite files</a>. Each PNG file must have the exact size in the table below. A sheet is one row of cells. All cells in a sheet have the same size, with no space between them.</li>
 <li><b>Names:</b> Each file name contains the army code. For example, <b>tank_rf.png</b> is the Red Fire tank. The army codes are listed below.</li>
 <li><b>Direction:</b> Draw each image as it looks on the left side of the screen, facing right. The scene mirrors it for the right side. Numbers, stars and images marked "Not mirrored" are not mirrored.</li>
 <li><b>Guns:</b> Put each gun in the same position as on the Orange Star sheet. The scene draws muzzle flashes and shells at the same positions for all 15 armies.</li>
@@ -37,6 +37,16 @@ If you clear the browser data for this site, you also delete your files. Keep a 
 Some units have more than one sheet, for example tank and tank_gun. If one of these sheets is missing, some battles show the placeholder.</li>
 <li><b>Rain and snow:</b> Each background also has a rain version and a snow version. Their names end in _rain and _snow. The pipe and the second mountain do not have these versions.</li>
 <li><b>CO faces:</b> The size is 48x16. The image shows only the eyes.</li>
+</ul>
+
+<h3 id="aseprite">Aseprite</h3>
+<p>The tester reads .aseprite and .ase files. It changes each file into a PNG sheet. "Download my sprites" gives you the PNG files only. Keep your Aseprite files.</p>
+<ul>
+<li><b>Templates:</b> The <a href="downloads.html">Downloads</a> page has templates for each army that needs art. Draw on the layer "Draw here". The tag on each frame gives the name of the cell. The Orange Star image is a reference layer. Aseprite and the tester do not include it in the sheet.</li>
+<li><b>Your own files:</b> Make one frame for each cell, with the size of one cell. You can also use one frame that contains the full sheet.</li>
+<li><b>Open a PNG sheet:</b> Click File, Import, Import Sprite Sheet. Set the type to Horizontal Strip. Set the width and height to the size of one cell. The table below gives these sizes.</li>
+<li><b>Layers:</b> The tester does not draw hidden layers. All other layers must use the blend mode Normal. The tester cannot read tilemap layers.</li>
+<li><b>Export a PNG sheet:</b> Click File, Export, Export Sprite Sheet. Set the sheet type to Horizontal Strip. Set the spacing and the padding to 0. Do not select Trim Sprite, Trim Cels, Merge Duplicates or Ignore Empty.</li>
 </ul>
 </div>
 

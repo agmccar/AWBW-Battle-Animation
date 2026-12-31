@@ -107,5 +107,5 @@ const Sprites = (() => {
     return new Blob([...parts, ...index, end.buffer], { type: "application/zip" });
   }
 
-  return { own, load, put, remove, clear, dropped, pixels, zip, get kept() { return kept; } };
+  return { own, load, put, remove, clear, dropped, pixels, crc32, zip, get kept() { return kept; } };
 })();

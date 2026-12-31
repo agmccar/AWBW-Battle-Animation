@@ -15,7 +15,7 @@
     known.set(name, { ...k, army, kind }); byFile.set(name.split("/")[1].toLowerCase(), name);
   }
   // "Tank_RF (1).png", as a browser calls a second download -> "units/tank_rf"
-  const nameFor = (file) => byFile.get(file.name.toLowerCase().replace(/\.png$/, "").replace(/\s*\(\d+\)$/, ""));
+  const nameFor = (file) => byFile.get(file.name.toLowerCase().replace(/\.(png|aseprite|ase)$/, "").replace(/\s*\(\d+\)$/, ""));
   const as = (name, army) => { const k = known.get(name); return k.army ? k.kind.replace("*", army) : name; };
 
   // ---------------------------------------------------------------- the battle form
@@ -156,7 +156,7 @@
       c.getContext("2d").drawImage(whole, -i * w, 0);
       cells.append(make("td", {}, c)); labels.append(make("td", {}, label));
     });
-    const pick = make("input", { type: "file", accept: ".png,image/png", hidden: true }), choose = make("button", {}, "Replace...");
+    const pick = make("input", { type: "file", accept: ".png,image/png,.aseprite,.ase", hidden: true }), choose = make("button", {}, "Replace...");
     choose.onclick = () => pick.click();
     pick.onchange = () => { if (pick.files.length) take([...pick.files], name); };
     const line = make("p", {}, make("b", {}, file), ` ${k.w}x${k.h}${n > 1 ? `, ${n} cells of ${w}x${k.h}` : ""}. ${k.note ? k.note + ". " : ""}`,
@@ -196,14 +196,21 @@
   function refresh() { listMine(); return Promise.all([update(), showOne()]); }
   // onto: the sheet they were dropped on, if any. One file on a sheet goes there whatever its name is.
   async function take(list, onto) {
-    const lines = [], good = [];
-    for (const f of list) {
-      if (!/\.png$/i.test(f.name) && !(onto && list.length === 1)) { if (!/^(\.|thumbs\.db$|manifest\.json$)/i.test(f.name)) lines.push([f.name, "Not used. This is not a PNG file", true]); continue; }
+    const lines = [], good = [], drawn = new Set(), empty = []; // drawn: the sheets made from Aseprite files
+    // Aseprite files first: a PNG with the same name is most likely an older export
+    for (const f of [...list].sort((a, b) => Aseprite.isFile(b.name) - Aseprite.isFile(a.name))) {
+      const ase = Aseprite.isFile(f.name);
+      if (!ase && !/\.png$/i.test(f.name) && !(onto && list.length === 1)) { if (!/^(\.|thumbs\.db$|manifest\.json$)/i.test(f.name)) lines.push([f.name, "Not used. This is not a PNG file or an Aseprite file", true]); continue; }
       const name = onto && list.length === 1 ? onto : nameFor(f);
       if (!name) { lines.push([f.name, "Not used. No sheet has this name. To use this file, drop it on the correct sheet", true]); continue; }
-      const k = known.get(name), { error, warning } = await Sprites.put(name, f, k.w, k.h);
+      if (!ase && drawn.has(name)) { lines.push([f.name, "Not used. The page uses the Aseprite file with the same name", true]); continue; }
+      const k = known.get(name), made = ase ? await Aseprite.toPng(f, k.w, k.h, k.cells.length) : { blob: f };
+      if (made.empty && list.length > 1) { empty.push(f.name); continue; }
+      const { error, warning } = made.error ? made : await Sprites.put(name, made.blob, k.w, k.h);
+      if (ase && !error) drawn.add(name);
       if (error) lines.push([f.name, `Not used. ${error}`, true]); else { good.push(name); if (warning) lines.push([f.name, `Used. ${warning}`, true]); }
     }
+    if (empty.length) lines.push([`Empty Aseprite files: ${empty.length}`, "Not used. Hidden layers and reference layers do not count", true]);
     const head = `Files used: ${good.length} of ${list.length}${good.length ? ": " + good.map((n) => n.split("/")[1]).join(", ") : ""}.`;
     $("log").replaceChildren(make("p", {}, head), ...(lines.length ? [make("ul", {}, ...lines.map(([f, text]) => make("li", { className: "bad" }, `${f}: ${text}.`)))] : []));
     await refresh();

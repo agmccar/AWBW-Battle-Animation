@@ -38,9 +38,9 @@
 <p id="note"></p>
 <p>The URL contains these settings as query parameters.</p>
 <div class="drop" id="drop">
-<p>Drop PNG files or folders anywhere on this page. If the file name matches a sheet, the page uses the file for that sheet. For example, <b>tank_rf.png</b> is the Red Fire tank. If the name does not match, drop the file on the correct sheet below.</p>
+<p>Drop PNG files, Aseprite files or folders anywhere on this page. The file name tells the page which sheet to use. For example, <b>tank_rf.png</b> is the Red Fire tank. If a file has a different name, drop it on the correct sheet below.</p>
 <p><button id="files">Choose files...</button> <button id="folder">Choose a folder...</button>
-<input type="file" id="files-in" accept=".png,image/png" multiple hidden><input type="file" id="folder-in" webkitdirectory multiple hidden></p>
+<input type="file" id="files-in" accept=".png,image/png,.aseprite,.ase" multiple hidden><input type="file" id="folder-in" webkitdirectory multiple hidden></p>
 </div>
 <div id="log" role="status"></div>
 </div>
@@ -60,6 +60,7 @@
 
 <script src="battle-scene.js"></script>
 <script src="sprites.js"></script>
+<script src="aseprite.js"></script>
 <script src="tester.js"></script>
 </body>
 </html>
