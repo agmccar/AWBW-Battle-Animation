@@ -113,6 +113,20 @@
     stopClock = () => cancelAnimationFrame(raf); $("play").textContent = "Pause";
   }
 
+  // The battle on screen as a GIF. Its frames last whole 1/100 s, and browsers slow down anything under 2: so 50 frames per second, or every second frame for 2x
+  let making = false;
+  async function saveGif() {
+    if (!plan || making) return;
+    const p = plan, used = art, speed = Number($("speed").value), step = Math.max(1, speed), name = SIDES.map((s) => `${p[s].unit}_${p[s].army}`).join("_vs_");
+    making = true; $("gif").disabled = true; $("gif-note").textContent = "Making the GIF...";
+    try {
+      const blob = await Gif.make({ frames: Math.ceil(S.FRAMES / step), frame: (i) => S.draw(p, used, i * step, speed !== 1), w: S.W, h: S.H, scale: Number($("zoom").value), delay: (2 * step) / speed, loop: $("loop").checked,
+        progress: (done) => { $("gif-note").textContent = `Making the GIF... ${Math.floor(done * 100)}%`; } });
+      saveAs(blob, name + ".gif"); $("gif-note").textContent = `${(blob.size / 1e6).toFixed(1)} MB`;
+    } catch (e) { $("gif-note").textContent = `Could not make the GIF. ${e.message}.`; }
+    making = false; $("gif").disabled = !plan;
+  }
+
   const PROBLEMS = (b) => { // the engine's reasons, in the page's words
     const a = b[b.attacker], d = b[b.attacker === "left" ? "right" : "left"];
     return `No scene. ${units[a.unit]} cannot attack ${d.dived ? "a submerged " : ""}${units[d.unit]}${a.ammo === 0 ? " without ammo" : ""}.`;
@@ -138,7 +152,7 @@
     } catch (e) { why = `${e.message}. Reload the page to try again.`; next = null; }
     if (mine !== ticket) return; // changed again meanwhile
     const playing = !!stopClock || (plan && t >= S.FRAMES - 1) || (!plan && next);
-    pause(); plan = next; art = loaded;
+    pause(); plan = next; art = loaded; $("gif").disabled = !plan || making;
     $("why").textContent = why; $("note").textContent = note;
     if (!plan) { show(0); $("sheets").replaceChildren(); return; }
     show(t); if (playing) play();
@@ -234,6 +248,7 @@
   $("clear").onclick = async () => { if (confirm(`Remove all your sprites from this browser? Number of sprites: ${Sprites.own.size}`)) { await Sprites.clear(); refresh(); } };
 
   // ---------------------------------------------------------------- start
+  $("gif").onclick = saveGif;
   $("play").onclick = () => (stopClock ? pause() : play());
   $("back").onclick = () => { pause(); show(t - 1); }; $("next").onclick = () => { pause(); show(t + 1); };
   $("slider").max = S.FRAMES - 1; $("slider").oninput = (e) => { pause(); show(Number(e.target.value)); };

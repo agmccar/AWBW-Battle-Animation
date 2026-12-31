@@ -30,6 +30,7 @@ for a site of its own or a subfolder.
 | `site/tester.js` | the tester page |
 | `site/sprites.js` | the artist's files: checking, storing, zipping |
 | `site/aseprite.js` | reads Aseprite files and makes PNG sheets of them |
+| `site/gif.js` | writes the GIF for "Download GIF" |
 | `site/address.js` | shows the Remote URL on the downloads page |
 | `site/theme.js` | the Theme menu (Auto, Light, Dark) on every page |
 
