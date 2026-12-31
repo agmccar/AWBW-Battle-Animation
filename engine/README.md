@@ -30,6 +30,7 @@ else BattleScene.play(canvas.getContext("2d"), BattleScene.plan(battle), art, { 
 
 - `play()` returns a function that stops it. For your own clock, call `draw(plan, art, t)`: any frame, in any order, with no state kept.
 - `hidden: "hp"` on a side is for a unit whose HP the viewer may not know (AWBW's Sonja): the half looks like a worn video tape (D44).
+  If the unit is destroyed, the tape shows it whole until "no signal" at frame 200, and the real picture is back at 240 (D46).
   `hidden: "unit"` is for a unit they may not see at all (fog): TV noise covers the half (D45).
 - A CO without a picture gets a blank strip; the scene still plays.
 - What to hide on the map while the scene runs is up to you. `../src/userscript.js` shows one way.
@@ -100,7 +101,7 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `face/<co>` | 48×16 | the CO's eyes; optional |
 | `hud/bar_empty` | the bar | the bar when empty |
 | `hud/digits` | 11 cells of 56×24 | numbers 0-10 |
-| `hud/no_signal` | 33×8 | label on the TV noise; only needed for `hidden: "unit"` |
+| `hud/no_signal` | 33×8 | label on the TV noise; only needed for `hidden: "unit"`, and for `hidden: "hp"` when the unit is destroyed |
 | `hud/stars_L`, `hud/stars_R` | 5 cells of 52×18 | "DEF" with 0-4 stars, for each side |
 
 `../tools/build_assets.py` cuts these from your own captures, made with `../tools/capture_battle.lua`. Then `../tools/extract_ds.py` adds Dual Strike's from its ROM. Both also make the `unknown` army's.

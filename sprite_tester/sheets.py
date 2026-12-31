@@ -73,7 +73,7 @@ CELLS = {
     "hud/digits": ([str(i) for i in range(11)], "Not mirrored"),
     "hud/stars_L": ([f"{i} stars" for i in range(5)], "Left side"),
     "hud/stars_R": ([f"{i} stars" for i in range(5)], "Right side. Not mirrored"),
-    "hud/no_signal": (["no signal"], "Drawn on top of the static when a unit is hidden by fog. Not mirrored"),
+    "hud/no_signal": (["no signal"], "Drawn on top of the static when a unit is hidden by fog, or when a unit with hidden HP (Sonja) is destroyed. Not mirrored"),
     "fx/mg": (["flash a", "flash b", "casing a", "casing b", "casing c", "casing end", "hit 1a", "hit 1b", "hit 2a", "hit 2b", "speck"], "Machine gun of a soldier. The speck uses only the top left 8x8 pixels of its cell"),
     "fx/mg_aim": (["up a", "up b", "down a", "down b"], "Muzzle flash when a soldier aims up or down"),
     "fx/tank_mg": (["flash a", "flash b", "late flash"], "Machine gun of a vehicle"),

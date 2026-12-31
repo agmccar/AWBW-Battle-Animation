@@ -178,8 +178,12 @@
  *   D44 Hidden HP (Sonja): AW2 has nothing like it. The unit is planned as 100 -> 100, or 100 -> 0 if it is destroyed, so figures, shots and
  *       hits don't tell its HP; the strip has no number and grain for a bar. The unit is drawn solid and its half looks
  *       like a worn video tape. The other unit is shown as it is, and so is whether there is a counterattack.
+ *       The tape is a fake feed of an army at full strength: while it shows, all figures stand, even if the unit is destroyed (author, 2026-12-31).
  *   D45 Hidden unit (fog, e.g. an artillery out of sight): TV noise instead of its half and in its bar, whatever happens to it, with a "no signal" sign. No number.
  *       The strip shows the CO and stars it is given: leave out what the viewer may not know.
+ *   D46 A unit with hidden HP that is destroyed (author, 2026-12-31): the tape, with everybody standing, gives way to D45's "no signal" at frame 200, and from
+ *       frame 240 its half is shown clearly, with an empty bar, a 0 and whatever is left of the real scene. The frames are the same for every unit, so
+ *       one that is hit late (by artillery, say) or goes down slowly (a bomber, a ship) is still seen for a while.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -804,7 +808,12 @@
     const a = { ...att, weapon: arms.a, shooters: figures(att.hp) }, d = { ...def, weapon: arms.d, shooters: counter ? figures(def.hpAfter) : 0 };
     const pa = planSide(attL ? "left" : "right", a, true, d), pd = planSide(attL ? "right" : "left", d, false, a);
     const [bgL, bgR] = pictures(b);
-    return { odd: b.odd, left: { ...(attL ? pa : pd), rotor: b.rotor, lap: b.lap, picture: bgL }, right: { ...(attL ? pd : pa), rotor: b.rotor, lap: b.lap, picture: bgR } };
+    // healthy: what the tape shows of a unit that is really destroyed: the same shots, but nobody falls (D44)
+    const finish = (planned, given, attacking, foe, picture) => {
+      const more = { rotor: b.rotor, lap: b.lap, picture };
+      return { ...planned, ...more, ...(given.hidden === "hp" && given.hpAfter <= 0 && { healthy: { ...planSide(planned.name, { ...given, hpAfter: given.hp }, attacking, foe), ...more } }) };
+    };
+    return { odd: b.odd, left: attL ? finish(pa, a, true, d, bgL) : finish(pd, d, false, a, bgL), right: attL ? finish(pd, d, false, a, bgR) : finish(pa, a, true, d, bgR) };
   }
   // Some backgrounds have a second picture, used on the right: city beside city, whoever owns them [p3_both], mountain beside mountain
   // [p5_high_high], and wood beside mountain [p2_bg_03_04] [p5_rain] [p5_snow]. D12
@@ -1143,20 +1152,27 @@
     if (sign) blit(px, s.name, sign, 0, 0, sign.width, sign.height, (s.name === "right" ? W - HALF : 0) + ((HALF - sign.width) >> 1), (H - sign.height) >> 1, true);
   }
 
+  // What hides a side at frame t: "hp" (tape), "unit" (no signal) or nothing. It only changes when a unit with hidden HP is destroyed (D46)
+  const SIGNAL = { lost: 200, back: 240 };
+  function coverOf(s, t) {
+    if (s.hidden !== "hp" || s.hpAfter > 0 || t < SIGNAL.lost) return s.hidden;
+    return t < SIGNAL.back ? "unit" : undefined;
+  }
+
   // Face, bar, number and stars. The strip and bar are mirrored on the right; the number and stars are not. The bar loses 1 px per 2 HP.
   const stripOf = (s, L) => `hud/strip_${codeOf(s.army)}${s.air ? "_air" : ""}_${L}`;
   function drawStrip(px, s, art, t) {
     const off = slide(t);
     if (off >= 119) return;
-    const hp = hpAt(s, t - 1), right = s.name === "right", dir = right ? off : -off;
+    const cover = coverOf(s, t), hp = s.hidden && !cover ? 0 : hpAt(s, t - 1), right = s.name === "right", dir = right ? off : -off;
     const L = right ? "R" : "L", at = s.air ? { strip: 130, face: 136, bar: 145, digits: 112, stars: 118 } : { strip: 0, face: 8, bar: 9, digits: 24, stars: 30 }; // an aircraft's strip is at the bottom
     const strip = picture(art, stripOf(s, L)), face = art[`face/${s.co}`];
     if (strip) blit(px, s.name, strip, 0, 0, strip.width, strip.height, -off, at.strip);
     if (face) blit(px, s.name, face, 0, 0, face.width, face.height, -off, at.face); // D10
     const bar = art["hud/bar_empty"], gone = 50 - Math.floor(hp / 2);
-    if (bar && s.hidden) (s.hidden === "unit" ? snow : tapeBar)(px, s.name, t, 53 - off, at.bar, bar.width, bar.height);
+    if (bar && cover) (cover === "unit" ? snow : tapeBar)(px, s.name, t, 53 - off, at.bar, bar.width, bar.height);
     else if (bar && gone > 0) blit(px, s.name, bar, 0, 0, gone, bar.height, 53 - off, at.bar);
-    if (!s.hidden) blit(px, s.name, art["hud/digits"], digit(hp) * 56, 0, 56, 24, (right ? 124 : 60) + dir, at.digits, true);
+    if (!cover) blit(px, s.name, art["hud/digits"], digit(hp) * 56, 0, 56, 24, (right ? 124 : 60) + dir, at.digits, true);
     if (s.stars !== null && s.stars !== undefined) blit(px, s.name, art[`hud/stars_${L}`], Math.min(4, s.stars) * 52, 0, 52, 18, (right ? 188 : 0) + dir, at.stars, true);
   }
 
@@ -1176,10 +1192,11 @@
       for (const o of sprites(s, t)) if (soft || !o.blink || blinkOn) blit(px, s.name, picture(art, o.img), o.sx, 0, o.shown || o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink, o.glass);
     };
     for (const s of [p.left, p.right]) {
-      if (s.hidden === "unit") noSignal(px, s, art, t); // D45
+      const cover = coverOf(s, t);
+      if (cover === "unit") noSignal(px, s, art, t); // D45
       else {
-        paint(s);
-        if (s.hidden) tape(px, s.name, t); // D44
+        paint((cover && s.healthy) || s);
+        if (cover) tape(px, s.name, t); // D44
       }
       drawStrip(px, s, art, t);
     }
@@ -1196,6 +1213,7 @@
       out.add(stripOf(s, "LR"[i]));
       if (s.co && s.co !== "none") out.add(`face/${s.co}`);
       if (s.hidden === "unit") return out.add("hud/no_signal");
+      if (s.hidden && s.hpAfter <= 0) out.add("hud/no_signal"); // D46
       if (s.sea) for (const part of s.dived ? ["_dive"] : ["", "_waves"]) out.add(`units/${s.unit}${part}_${codeOf(s.army)}`);
       else if (s.air) {
         out.add(`units/${s.unit}_${codeOf(s.army)}`);

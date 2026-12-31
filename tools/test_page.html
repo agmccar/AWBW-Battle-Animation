@@ -106,6 +106,8 @@ Object.assign(PRESETS, {
   sonja_tanks: { label: "Sonja: tanks", hide: ["right"], attacker: "left", left: V("tank", "os", "andy", 100, 80), right: V("tank", "yc", "sonja", 70, 30) },
   sonja_copter: { label: "Sonja: copter v tank", hide: ["left"], attacker: "left", left: V("bcopter", "yc", "sonja", 50, 40), right: V("tank", "os", "andy", 100, 70) },
   sonja_ship: { label: "Sonja: cruiser v sub", hide: ["right"], attacker: "left", left: V("sub", "os", "andy", 100, 80, 0), right: V("cruiser", "yc", "sonja", 60, 30, 0) },
+  sonja_lost_att: { label: "Sonja: tank attacks, destroyed", hide: ["left"], attacker: "left", left: V("tank", "yc", "sonja", 40, 0), right: V("mdtank", "os", "andy", 100, 90) },
+  sonja_lost_art: { label: "Sonja: destroyed by artillery", hide: ["right"], attacker: "left", left: V("artillery", "os", "andy", 100, 100), right: V("tank", "yc", "sonja", 40, 0) },
   sonja_lost: { label: "Sonja: tank destroyed", hide: ["right"], attacker: "left", left: V("mdtank", "os", "andy", 100, 100), right: V("tank", "yc", "sonja", 40, 0) },
 });
 const STARS = { plain: 1, plain_city: 1, plain_mountain: 1, plain_road: 1, plain_sea: 1, wood: 2, mountain: 4, river: 0, road: 0, road_city: 0, road_mountain: 0, road_sea: 0, bridge: 0, shoal: 0,
@@ -130,7 +132,7 @@ const SIDES = ["left", "right"];
 function versions(b) {
   const hide = SIDES.filter((s) => $(`hide-${s}`).checked);
   if (!hide.length) return [b];
-  return [null, "hp", "unit"].map((hidden) => ({ ...b, ...Object.fromEntries(hide.map((s) => [s, { ...b[s], co: "sonja", ...(hidden && { hidden }) }])) }));
+  return [{}, { hidden: "hp" }, { hidden: "unit" }].map((how) => ({ ...b, ...Object.fromEntries(hide.map((s) => [s, { ...b[s], co: "sonja", ...how }])) }));
 }
 async function setBattle(b, name, at = 0) {
   const mine = ++ticket; pause(); $("msg").textContent = "";
