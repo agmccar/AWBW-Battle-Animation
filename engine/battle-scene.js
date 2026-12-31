@@ -169,6 +169,8 @@
  *   D40 The Mega Tank has one picture for driving (DS has no other): it shakes by a pixel. Its shots are 5 frames apart like a group's, not DS's 8; a Piperunner's 10, not 16.
  *   D41 A destroyed Mega Tank or Piperunner explodes in five places: one explosion of AW2's would be lost on it.
  *   D42 A hidden Stealth looks like a visible one, as in DS.
+ *   D43 The missiles of a Carrier and a Stealth fly until they are out of the picture. AW2's own (missile trucks, rockets, fighters, battle copters, cruisers) mostly
+ *       vanish up to some 50 px before the edge, as on the cartridge.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -429,8 +431,8 @@
   AIMS.stealth = inAir([-10, 41, 57], [[64, 78], [38, 66], [84, 86], [28, 84], [56, 72]]);
   AIMS.blackbomb = inAir([-13, 30, 57], [[72, 70], [40, 54], [90, 88], [30, 80], [58, 68]]);
   const SHIP_SPOTS = { blackboat: [-32, 72], carrier: [-133, 22] };
-  // DS's firing places, from the picture's corner {0236a060, 0236a10e, 0236a318, each + 0x0e}, mirrored: a Mega Tank's five barrels, the missiles under a Stealth, those on a Carrier's deck
-  const DS_FIRE = { barrels: [[97, 21], [92, 23], [87, 25], [102, 51], [86, 58]], mg: [85, 28], wing: [[34, 45], [26, 53], [42, 45], [18, 53], [50, 45]], deck: [[127, 43], [123, 47], [119, 51], [129, 49], [125, 53]] };
+  // DS's firing places, from the picture's corner {0236a060, 0236a10e, 0236a318, each + 0x0e}, mirrored: a Mega Tank's five barrels and (the last of its six places) the port of its machine gun, the missiles under a Stealth, those on a Carrier's deck
+  const DS_FIRE = { barrels: [[97, 21], [92, 23], [87, 25], [102, 51], [86, 58]], mg: [61, 19], wing: [[34, 45], [26, 53], [42, 45], [18, 53], [50, 45]], deck: [[127, 43], [123, 47], [119, 51], [129, 49], [125, 53]] };
   for (const u in VEHICLES) if (isShip(u)) AIMS[u] = { spot: SHIP_SPOTS[u] || [-33, 24], hit: Array(5).fill([SHIP_HIT.tip, VEHICLES[u].level - 8]) };
   // Fired one by one: a battleship's barrels [p4_far_battleship_battleship], torpedoes [p4_sub6_lander0] [p5_lost_sub], and what a cruiser's missiles and their smoke move by [p4_cruiser9_sub6] [p4_sub6_cruiser9]
   const BARRELS = [[75, 49], [70, 53], [66, 57], [50, 36], [56, 32]], TUBES = [0, 14, 24, 32, 40], RACK = [[0, 0], [-4, 2], [-8, 4], [0, 8], [-4, 10]], RACK_SMOKE = [[0, 0], [-4, 0], [-8, 2], [0, 6], [-4, 8]];
@@ -546,6 +548,11 @@
     mega_mg: { w: 18, h: 18, x: 0, y: 0, steps: [...Array.from({ length: 6 }, (_, i) => [[8 * i, i % 2], [8 * i + 4, -1]]).flat()] },
     mega_mg_up: { img: "mega_mg", w: 18, h: 18, x: 0, y: 0, steps: [...Array.from({ length: 6 }, (_, i) => [[8 * i, 2 + (i % 2)], [8 * i + 4, -1]]).flat()] },
     pipe_flash: { w: 40, h: 72, x: 47, y: -20, steps: [[0, 0], [4, 1], [8, 2], [14, 3], [20, -1]] },
+    // A Carrier fires from much further back than a missile truck and a Stealth's outer missiles leave from further back than AW2's clip reaches, so these go on, gaining
+    // half a pixel a frame, until they are out of the picture {0236a02c} {02369ff8}: D43
+    deck_out: { img: "salvo_out", w: 32, h: 16, x: 11, y: -12, steps: [...[0, 5, 10, 16, 22, 29, 36, 44, 52, 61, 70, 79, 89, 99, 110, 121, 133, 145].map((dx, i) => [i, i < 12 ? i >> 2 : 1 + ((i >> 2) % 2), dx, -[0, 3, 6, 9, 13, 17, 21, 25, 30, 35, 40, 45, 50, 55, 61, 67, 73, 79][i]]), [18, -1]] },
+    wing_rocket: { img: "jet_rocket", w: 32, h: 16, x: 2, y: 42, steps: [[0, 0], [2, 0, -1, 2], [6, 0, -2, 3], [10, 2, -2, 4], [12, 3, -2, 4], [14, 4, -2, 4], [20, 5, -2, 4], [22, 6, -2, 4],
+      ...[4, 7, 10, 14, 18, 23, 28, 34, 40, 47, 54, 62, 70, 79, 88, 98, 108, 119, 130].map((dx, i) => [24 + i, (i >> 1) % 2, dx, 5]), [43, -1]] },
     pipe_shell: { w: 32, h: 16, x: 42, y: 13, upTo: 119, steps: Array.from({ length: 24 }, (_, i) => { const d = 2 * i + (i * (i - 1)) / 4; return [i, i < 4 ? 0 : 1 + ((i >> 2) % 2), Math.round(d), -Math.round(d / 2)]; }) },
   };
   // Explosions: [frame, cell, dx, dy], 64 x 64, blinking (D20). From cell 0 on they aren't mirrored, and drift to the screen's left on both
@@ -746,7 +753,7 @@
       }
       if (s.unit === "carrier") { // one every 6 frames {02367ce4}
         const [x, y] = DS_FIRE.deck[k], t = start + 6 * k, at = [spots[0][0] + x, spots[0][1] + y];
-        add("salvo_back", t, at); add("salvo_front", t, at, 0.02); add("salvo_out", t, [at[0] - 11, at[1] + 12], -0.02);
+        add("salvo_back", t, at); add("salvo_front", t, at, 0.02); add("deck_out", t, [at[0] - 11, at[1] + 12], -0.02);
       }
       if (s.weapon === "cruiser_gun" && k === 0) add("cruiser_gun", start, [attacking ? 65 : 69, 77]);
     }
@@ -755,7 +762,7 @@
       if (s.weapon === "cannon") add("mega_flash", start + 5 * k, DS_FIRE.barrels[k], 2 + k / 10);
       if (s.weapon === "gun" && k === 0) add(aimOf(s, foe) === "up" ? "mega_mg_up" : "mega_mg", start, DS_FIRE.mg);
       if (s.unit === "piperunner") { const t = start + 10 * k; add("pipe_shell", t); add("pipe_flash", t, [0, 0], 3); kicks.push(t); }
-      if (s.unit === "stealth") { const [x, y] = DS_FIRE.wing[k], at = [x - 2, y - 42]; add("jet_back", start + 5 * k, at, 1); add("jet_rocket", start + 5 * k, at, -1); }
+      if (s.unit === "stealth") { const [x, y] = DS_FIRE.wing[k], at = [x - 2, y - 42]; add("jet_back", start + 5 * k, at, 1); add("wing_rocket", start + 5 * k, at, -1); }
     }
     if (!(vehicle && vehicle.ds)) for (const f in fireAt) {
       const add = (clip, [x, y] = [0, 0]) => clips.push({ clip, t: fireAt[f], x: spots[f][0] - shift + x, y: spots[f][1] + hover(f, fireAt[f]) + y, depth: spots[f][1] + (air ? 0.5 : 12) });

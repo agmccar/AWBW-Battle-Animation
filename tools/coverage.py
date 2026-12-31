@@ -266,7 +266,7 @@ Everything is counted for one side of the screen: the other is its mirror image.
 """
 ONLY_AWBW = """## 11. Not in Advance Wars 2
 
-No recording can exist. Dual Strike's units and COs use the art of its ROM (`tools/extract_ds.py`); how they move is judged by eye (D36-D42 in the engine).
+No recording can exist. Dual Strike's units and COs use the art of its ROM (`tools/extract_ds.py`); how they move is judged by eye (D36-D43 in the engine).
 
 - In engine: **Dual Strike's units:** Mega Tank, Piperunner, Black Boat, Black Bomb, Stealth (visible and hidden alike), Carrier
 - In engine: **Dual Strike's COs:** Grimm, Jake, Javier, Jugger, Kindle, Koal, Rachel, Sasha, Von Bolt
