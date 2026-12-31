@@ -1,0 +1,36 @@
+# Sample for the sprite tester: a static site, so nginx only hands out the files in dist/.
+# Put the contents of dist/ in /var/www/sprite_tester, change server_name, and add HTTPS the way you usually do (certbot, for one).
+# In a subfolder of a site you already have, skip the server block and use the location block at the end instead: every link in the pages is relative.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name sprites.example.com;
+
+    root /var/www/sprite_tester;
+    index index.html;
+
+    # Browsers keep the files but ask whether they changed, so an upload shows at once.
+    add_header Cache-Control "no-cache";
+    # Asks search engines not to list the site. A robots.txt that shuts them out would keep them from seeing this.
+    add_header X-Robots-Tag "noindex" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    gzip on;
+    gzip_types text/css application/javascript text/javascript application/json;
+
+    # Nothing is ever sent to the server, so only reading is allowed.
+    location / {
+        limit_except GET { deny all; }
+        try_files $uri $uri/ =404;
+    }
+}
+
+# location /sprites/ {
+#     alias /var/www/sprite_tester/;
+#     index index.html;
+#     add_header Cache-Control "no-cache";
+#     add_header X-Robots-Tag "noindex" always;
+#     add_header X-Content-Type-Options "nosniff" always;
+#     limit_except GET { deny all; }
+# }

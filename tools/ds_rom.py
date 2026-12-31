@@ -22,7 +22,7 @@ SHA1 = "5a8d22d41caa2c0ff41fb4a2b885a6be607e22d9"
 OV2, RECORDS, FACES, FACE_PALETTES = 0x2350560, 0x236B170, 0x21298B8, 0x2131FB8
 TYPES = ("none infantry mech mdtank megatank tank recon apc neotank piperunner artillery rockets stealth blackbomb antiair missiles fighter bomber "
          "blackboat bcopter tcopter battleship cruiser lander sub carrier oozium").split()
-COS = "none nell andy max olaf sami grit kanbei sonja eagle drake vonbolt jugger lash koal hawke hachi colin jess sensei jake rachel sasha javier grimm kindle flak adder".split()
+COS = "nell andy max olaf sami grit kanbei sonja eagle drake vonbolt jugger lash koal hawke hachi colin jess sensei jake rachel sasha javier grimm kindle flak adder".split()
 ARMIES = ("os", "bm", "ge", "yc", "bh")
 # A wrong address reads garbage as sizes. Whatever happens, this process may not take more than 1 GB: it fails instead of filling the memory.
 resource.setrlimit(resource.RLIMIT_AS, (1 << 30, 1 << 30))
@@ -157,4 +157,6 @@ class Rom:
             q = np.frombuffer(t, np.uint8); p = np.stack([q & 15, q >> 4], 1).reshape(-1, 8, 8)
             return np.block([[p[y * w // 8 + x] for x in range(w // 8)] for y in (0, 1)])
         pal = rgba(self.arm9[FACE_PALETTES - self.ram + 0x100 * c:][:32])
-        return pal[np.concatenate([obj(t[:256], 32), obj(t[256:], 16)], 1)]
+        img = pal[np.concatenate([obj(t[:256], 32), obj(t[256:], 16)], 1)]
+        img[(img[..., :3] == 156).all(-1)] = 255  # the grey backdrop (no face uses that colour) turns white, like AW2's
+        return img

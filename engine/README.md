@@ -37,7 +37,7 @@ else BattleScene.play(canvas.getContext("2d"), BattleScene.plan(battle), art, { 
 ## Art
 
 Only the five AW2 armies (`os bm ge yc bh`) and `unknown` need art. The other 15 (`rf gs bd ab js ci pc tg pl ar wn aa ne sc uw`) can have their own, one
-picture at a time: any they lack is drawn as `unknown` (D17), Orange Star's pictures in plain black, which `../tools/unknown_army.py` makes. Add `units/tank_rf`, `bg/city_rf` or `hud/strip_rf_L` with the size and cells listed
+picture at a time: any they lack is drawn as `unknown` (D17), Orange Star's pictures in plain black (cities and HQs in grey), which `../tools/unknown_army.py` makes. Add `units/tank_rf`, `bg/city_rf` or `hud/strip_rf_L` with the size and cells listed
 below, and it is used; no code changes. Guns belong where Orange Star's are, since muzzle flashes appear at the same places. A unit
 spread over several pictures (`tank_`, `tank_gun_`, `tank_gun_..._up`) changes colours between battles until all of them are there. The same
 goes for a city's `_b` view and the `_rain` and `_snow` backgrounds.

@@ -1,0 +1,37 @@
+/* Plain on purpose. */
+/* Auto follows the browser's setting. theme.js puts data-theme on <html> for the other two. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+body { margin: 12px; background: light-dark(#fff, #1b1b1b); color: light-dark(#000, #ddd); }
+#theme { position: absolute; top: 12px; right: 12px; margin: 0; }
+h1 { font-size: 24px; margin: 0; }
+h2 { font-size: 19px; border-bottom: 1px solid #888; }
+h3 { font-size: 16px; }
+table { border-collapse: collapse; }
+th, td { padding: 2px 6px; vertical-align: top; text-align: left; }
+canvas, td img { image-rendering: pixelated; }
+canvas { display: block; }
+fieldset { border: 1px solid #888; display: inline-block; vertical-align: top; margin: 0 8px 8px 0; }
+.text { max-width: 720px; }
+.wide { overflow-x: auto; }
+.wide img { max-width: none; }
+td img, .cell canvas { background: #c8c8c8; } /* the same in both themes: black placeholders and pale art both show on it */
+.cell td { font-size: 13px; text-align: center; }
+.slot { border: 1px solid #888; padding: 6px; margin: 0 0 8px; overflow-x: auto; }
+.slot.over { background: light-dark(#ffc, #4a4412); outline: 2px dashed currentColor; }
+.drop { border: 2px dashed #888; padding: 8px; }
+.drop p { margin: 4px 0 8px; }
+.drop.over { background: light-dark(#ffc, #4a4412); border-color: currentColor; }
+.bad { color: light-dark(#b00000, #ff8a8a); }
+#screen { background: #000; }
+#why { min-height: 20px; margin: 8px 0; }
+#play { min-width: 64px; } /* the same for Play and Pause, so the buttons beside it stay put */
+#slider { display: block; width: 480px; max-width: 90vw; margin: 0 0 8px; }
+#frame { display: inline-block; min-width: 8em; }
+#log { max-height: 12em; overflow-y: auto; }
+summary { cursor: pointer; }
+.pair { display: flex; flex-wrap: wrap; gap: 0 32px; }
+.pair > div + div { flex: 1 1 0; min-width: min(100%, 700px); max-width: 720px; }
+label { margin-right: 8px; }
+.packs { columns: 220px; max-width: 720px; }

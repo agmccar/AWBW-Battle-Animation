@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; form-action 'none'">
+<link rel="icon" href="art/fx/shell.png">
+<link rel="stylesheet" href="site.css">
+<script src="theme.js"></script>
+<title>About - Battle sprite tester</title>
+</head>
+<body>
+<h1>About</h1>
+<p><a href="index.html">Tester</a> | <a href="downloads.html">Downloads</a> | <b>About and art guide</b></p>
+
+<div class="text">
+<h2>What this is</h2>
+<p>A fan-made userscript shows Advance Wars 2 battle scenes on <a href="https://awbw.amarriner.com/">Advance Wars By Web</a> (AWBW).
+AWBW has 20 armies. Advance Wars 2 has art for five of them. The other 15 armies need new art.
+Use this site to test your art for these armies. The site and the userscript use the same code to draw the scenes.</p>
+<p>Your browser keeps your files on your computer until you remove them. The site does not upload or store them.
+If you clear the browser data for this site, you also delete your files. Keep a copy of your originals.</p>
+
+<h2>Sending sprites</h2>
+{{SENDING}}
+{{CONTACT}}
+
+<h2 id="guide">Art guide</h2>
+<ul>
+<li><b>Files:</b> Use PNG files. Each file must have the exact size in the table below. A sheet is one row of cells. All cells in a sheet have the same size, with no space between them.</li>
+<li><b>Names:</b> Each file name contains the army code. For example, <b>tank_rf.png</b> is the Red Fire tank. The army codes are listed below.</li>
+<li><b>Direction:</b> Draw each image as it looks on the left side of the screen, facing right. The scene mirrors it for the right side. Numbers, stars and images marked "Not mirrored" are not mirrored.</li>
+<li><b>Guns:</b> Put each gun in the same position as on the Orange Star sheet. The scene draws muzzle flashes and shells at the same positions for all 15 armies.</li>
+<li><b>Transparency:</b> Make each pixel fully solid or fully transparent. Pixels below 50% opacity are not drawn. The others are drawn solid.</li>
+<li><b>Missing images:</b> If an image is missing, the scene uses a placeholder. Placeholders are black for units and HP strips, and grey for cities and HQs. You can add your images one at a time.
+Some units have more than one sheet, for example tank and tank_gun. If one of these sheets is missing, some battles show the placeholder.</li>
+<li><b>Rain and snow:</b> Each background also has a rain version and a snow version. Their names end in _rain and _snow. The pipe and the second mountain do not have these versions.</li>
+<li><b>CO faces:</b> The size is 48x16. The image shows only the eyes.</li>
+</ul>
+</div>
+
+<h3>Army codes</h3>
+<p>{{ARMIES}}</p>
+
+<h3>Sheets</h3>
+<p>Replace &lt;army&gt; with the army code.</p>
+<div class="wide">
+<table border="1">
+<tr><th>Name</th><th>Size</th><th>Cells, left to right</th><th>Notes</th></tr>
+{{GUIDE}}</table>
+</div>
+
+<div class="text">
+<h2>Credits</h2>
+<p>This is an unofficial fan project. Nintendo, Intelligent Systems and AWBW do not endorse it and have no connection with it.
+Advance Wars 2: Black Hole Rising and Advance Wars: Dual Strike, and the art from these games, belong to Nintendo and Intelligent Systems.
+The code for the scenes and for this site has the MIT licence. The licence does not apply to the art.</p>
+</div>
+</body>
+</html>

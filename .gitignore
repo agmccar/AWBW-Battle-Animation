@@ -14,3 +14,6 @@ __pycache__/
 *.pyc
 
 scratch.md
+
+# --- The built sprite tester: contains the art ---
+sprite_tester/dist/

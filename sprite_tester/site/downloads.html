@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; form-action 'none'">
+<link rel="icon" href="art/fx/shell.png">
+<link rel="stylesheet" href="site.css">
+<script src="theme.js"></script>
+<title>Downloads - Battle sprite tester</title>
+</head>
+<body>
+<h1>Downloads</h1>
+<p><a href="index.html">Tester</a> | <b>Downloads</b> | <a href="about.html">About and art guide</a></p>
+<p class="text">This page has all {{COUNT}} images. If you draw an image for another army, use the same size and the same cells. The <a href="about.html#guide">art guide</a> lists the sizes and the cells.</p>
+
+<h2>Packs</h2>
+<p>{{PACK_ALL}}</p>
+<h3>Packs by army (units, cities, HQ and HP strips)</h3>
+<ul class="packs">
+{{PACK_ARMIES}}</ul>
+<h3>Packs by unit (all armies)</h3>
+<ul class="packs">
+{{PACK_UNITS}}</ul>
+
+<h2>Single sheets</h2>
+<h3>Units</h3>
+<div class="wide">
+{{UNIT_SHEETS}}</div>
+<h3>Other sheets</h3>
+<div class="wide">
+{{OTHER_SHEETS}}</div>
+</body>
+</html>

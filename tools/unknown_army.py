@@ -3,7 +3,8 @@
 
 Usage: python3 tools/unknown_army.py [assets]      build_assets.py and extract_ds.py also run it, so it is only needed after changing an _os picture
 
-Every <name>_os picture (units, cities, HQ, HP strips) is copied to <name>_unknown with each visible pixel in #000000. Transparency is kept.
+Every <name>_os picture (units, cities, HQ, HP strips) is copied to <name>_unknown with each visible pixel in
+#000000, or #808080 for cities and HQs: those fill the whole view, and black units wouldn't show against black. Transparency is kept.
 """
 import json
 import re
@@ -12,7 +13,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-COLOR = (0, 0, 0)
+COLOR, SCENERY = (0, 0, 0), (128, 128, 128)
 
 
 def make(out):
@@ -22,11 +23,11 @@ def make(out):
         name = re.sub(r"_os(?=_|$)", "_unknown", p.stem)
         if name == p.stem: continue
         img = np.array(Image.open(p).convert("RGBA"))
-        img[img[..., 3] > 0, :3] = COLOR
+        img[img[..., 3] > 0, :3] = SCENERY if p.parent.name == "bg" else COLOR
         Image.fromarray(img).save(p.with_name(name + ".png")); n += 1
     files = sorted(str(p.relative_to(out).with_suffix("")) for p in Path(out).glob("*/*.png"))
     (Path(out) / "manifest.json").write_text(json.dumps({"files": files}, indent=1) + "\n")
-    print(f"{n} black pictures for the unknown army, {len(files)} pictures in the manifest")
+    print(f"{n} plain pictures for the unknown army, {len(files)} pictures in the manifest")
 
 
 if __name__ == "__main__":

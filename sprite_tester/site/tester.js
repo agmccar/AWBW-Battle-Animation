@@ -1,0 +1,240 @@
+// tester.js: the tester page. battle-scene.js (the userscript's engine) draws the scene; sprites.js keeps the artist's own images.
+"use strict";
+(async () => {
+  const $ = (id) => document.getElementById(id), S = BattleScene, SIDES = ["left", "right"];
+  const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
+  const { armies, units, kinds, files } = await (await fetch("sheets.json")).json();
+  const onSite = new Set(files);
+
+  // ---------------------------------------------------------------- names of images
+  // Every name an image can have: "units/tank_rf" -> { w, h, cells, note, army, kind }
+  const known = new Map(), byFile = new Map(); // byFile: "tank_rf" -> "units/tank_rf"
+  for (const [kind, k] of Object.entries(kinds)) for (const army of kind.includes("*") ? Object.keys(armies) : [""]) {
+    if (army === "bh" && kind.includes("_crew_")) continue; // Black Hole's have no crew
+    const name = kind.replace("*", army);
+    known.set(name, { ...k, army, kind }); byFile.set(name.split("/")[1].toLowerCase(), name);
+  }
+  // "Tank_RF (1).png", as a browser calls a second download -> "units/tank_rf"
+  const nameFor = (file) => byFile.get(file.name.toLowerCase().replace(/\.png$/, "").replace(/\s*\(\d+\)$/, ""));
+  const as = (name, army) => { const k = known.get(name); return k.army ? k.kind.replace("*", army) : name; };
+
+  // ---------------------------------------------------------------- the battle form
+  const PLACES = { plain: ["Plain", 1], plain_road: ["Plain by a road", 1], plain_city: ["Plain by a city", 1], plain_mountain: ["Plain by a mountain", 1], plain_sea: ["Plain by the sea", 1],
+    road: ["Road", 0], road_city: ["Road by a city", 0], road_mountain: ["Road by a mountain", 0], road_sea: ["Road by the sea", 0], bridge: ["Bridge", 0], wood: ["Wood", 2], mountain: ["Mountain", 4],
+    river: ["River", 0], shoal: ["Shoal", 0], silo: ["Missile silo", 3], base: ["Base", 3], airport: ["Airport", 3], port: ["Port", 3], city_neutral: ["Neutral city", 3] };
+  const NATIONS = Object.entries(armies).filter(([a]) => a !== "unknown");
+  for (const [a, label] of NATIONS) { PLACES["city_" + a] = [label + " city", 3]; PLACES["hq_" + a] = [label + " HQ", 4]; }
+  const COS = files.filter((f) => f.startsWith("face/")).map((f) => f.slice(5)), title = (s) => (s === "vonbolt" ? "Von Bolt" : s[0].toUpperCase() + s.slice(1).replace(/_$/, " (Dual Strike)")); // "flak_": Dual Strike's face of a CO who has one from Advance Wars 2
+  const options = (list) => list.map(([value, label]) => make("option", { value }, label));
+  const numbers = (from) => Array.from({ length: 11 - from }, (_, i) => [String(10 - i), String(10 - i)]);
+  const FIELDS = { // letter in the address: label, choices (none: a tick box)
+    u: ["Unit", Object.entries(units)], a: ["Army", NATIONS], t: ["Terrain", Object.entries(PLACES).map(([k, [label]]) => [k, label])], h: ["HP before", numbers(1)], x: ["HP after", numbers(0)],
+    c: ["CO", [["none", "None"], ...COS.map((c) => [c, title(c)])]], o: ["Out of ammo"], d: ["Submerged"],
+  };
+  const START = { left: { u: "tank", a: "rf", t: "plain", h: "10", x: "7", c: "andy" }, right: { u: "tank", a: "bm", t: "plain", h: "10", x: "5", c: "olaf" } };
+  for (const side of SIDES) {
+    const table = make("table");
+    for (const [key, [label, choices]] of Object.entries(FIELDS)) {
+      const id = side[0] + key, field = choices ? make("select", { id }, ...options(choices)) : make("input", { id, type: "checkbox" });
+      if (choices) field.value = START[side][key];
+      table.append(make("tr", {}, make("td", {}, make("label", { htmlFor: id }, label)), make("td", {}, field)));
+    }
+    $("sides").append(make("fieldset", {}, make("legend", {}, side === "left" ? "Left" : "Right"), table));
+  }
+  const form = [...$("battle").querySelectorAll("select, input")], q = new URLSearchParams(location.search);
+  for (const f of form) if (q.has(f.id)) {
+    if (f.type === "checkbox") f.checked = q.get(f.id) === "1";
+    else if ([...f.options].some((o) => o.value === q.get(f.id))) f.value = q.get(f.id);
+  }
+  function remember() {
+    const out = new URLSearchParams();
+    for (const f of form) if (!f.disabled) { if (f.type !== "checkbox") out.set(f.id, f.value); else if (f.checked) out.set(f.id, "1"); }
+    history.replaceState(null, "", "?" + out);
+  }
+  function readBattle() {
+    const side = (s) => {
+      const at = (k) => $(s[0] + k), unit = at("u").value, afloat = S.sails(unit) || S.flies(unit);
+      at("t").disabled = afloat; at("t").title = afloat ? "Ships always use the sea background. Aircraft always use the sky background." : "";
+      at("d").disabled = unit !== "sub";
+      if (Number(at("x").value) > Number(at("h").value)) at("x").value = at("h").value;
+      return { unit, army: at("a").value, co: at("c").value, bg: at("t").value, stars: PLACES[at("t").value][1], hp: 10 * at("h").value, hpAfter: 10 * at("x").value,
+        ...(at("o").checked && { ammo: 0 }), ...(unit === "sub" && at("d").checked && { dived: true }) };
+    };
+    const b = { attacker: $("at").value, weather: $("w").value === "clear" ? undefined : $("w").value, left: side("left"), right: side("right") };
+    return b;
+  }
+
+  // ---------------------------------------------------------------- images: the artist's, the site's, or a stand-in
+  const fetched = new Map(); // the site's own, once each
+  function siteArt(name) {
+    if (!fetched.has(name)) fetched.set(name, fetch(`art/${name}.png`).then((r) => { if (!r.ok) throw new Error(`Could not load ${name}.png`); return r.blob(); }).then(Sprites.pixels).catch((e) => { fetched.delete(name); throw e; }));
+    return fetched.get(name);
+  }
+  // Where the image for `name` comes from: { from, name of the one used }
+  function source(name) {
+    if (Sprites.own.has(name)) return { from: "yours", used: name };
+    if (onSite.has(name)) return { from: "site", used: name };
+    const black = as(name, "unknown"), used = $("fill").value === "os" && !Sprites.own.has(black) ? as(name, "os") : black;
+    return { from: "stand-in", used };
+  }
+  const imageOf = async (used) => (Sprites.own.has(used) ? Sprites.own.get(used).image : siteArt(used));
+  const everything = new Proxy({}, { get: () => true }); // makes needs() list the names before any stand-ins
+  async function artFor(names) {
+    const art = {};
+    // The engine looks for a missing army's image under "unknown", so the stand-in goes there, whichever one it is
+    await Promise.all(names.map(async (n) => { const s = source(n); art[s.from === "stand-in" ? as(n, "unknown") : n] = await imageOf(s.used); }));
+    return art;
+  }
+
+  // ---------------------------------------------------------------- the player
+  const screen = $("screen").getContext("2d");
+  let plan = null, art = {}, t = 0, stopClock = null, ticket = 0;
+  function show(n, soft) {
+    t = Math.max(0, Math.min(S.FRAMES - 1, n));
+    $("slider").value = t; $("frame").textContent = `frame ${t} of ${S.FRAMES - 1}`;
+    if (plan) screen.putImageData(new ImageData(S.draw(plan, art, t, soft), S.W, S.H), 0, 0); else screen.clearRect(0, 0, S.W, S.H);
+  }
+  function pause() { if (stopClock) stopClock(); stopClock = null; $("play").textContent = "Play"; }
+  function play() {
+    pause();
+    if (!plan) return;
+    let from = t >= S.FRAMES - 1 ? 0 : t, start = performance.now(), raf = 0;
+    const speed = Number($("speed").value);
+    const tick = (now) => {
+      let n = from + Math.floor((Math.max(0, now - start) / 1000) * S.FPS * speed);
+      if (n >= S.FRAMES) {
+        if (!$("loop").checked) { show(S.FRAMES - 1); return pause(); }
+        n = from = 0; start = now;
+      }
+      if (n !== t) show(n, speed !== 1); // at other speeds explosions are half transparent instead of blinking
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    stopClock = () => cancelAnimationFrame(raf); $("play").textContent = "Pause";
+  }
+
+  const PROBLEMS = (b) => { // the engine's reasons, in the page's words
+    const a = b[b.attacker], d = b[b.attacker === "left" ? "right" : "left"];
+    return `No scene. ${units[a.unit]} cannot attack ${d.dived ? "a submerged " : ""}${units[d.unit]}${a.ammo === 0 ? " without ammo" : ""}.`;
+  };
+  const rank = (name) => (known.get(name).army ? 0 : name.startsWith("bg/") ? 1 : name.startsWith("face/") ? 2 : 3); // the armies' own sheets first
+  // Reads the form and puts the battle on screen. Playing goes on where it was.
+  async function update() {
+    const mine = ++ticket, b = readBattle(), defender = b[b.attacker === "left" ? "right" : "left"], attacker = b[b.attacker];
+    remember();
+    let why = "", note = "", names = S.needs(b, everything).filter((n) => known.has(n)).sort((x, y) => rank(x) - rank(y)), loaded = {}, next = null;
+    try {
+      loaded = await artFor(names);
+      why = S.problem(b, loaded) || "";
+      if (why && !/^missing art/.test(why)) why = PROBLEMS(b);
+      if (!why) {
+        next = S.plan(b);
+        // Nobody shoots back: the attacker can't have lost anything
+        if (!next[b.attacker === "left" ? "right" : "left"].shooters && attacker.hpAfter < attacker.hp) {
+          attacker.hpAfter = attacker.hp; next = S.plan(b);
+          note = `${units[defender.unit]} does not fire back in this battle. The attacker does not lose HP.`;
+        }
+      }
+    } catch (e) { why = `${e.message}. Reload the page to try again.`; next = null; }
+    if (mine !== ticket) return; // changed again meanwhile
+    const playing = !!stopClock || (plan && t >= S.FRAMES - 1) || (!plan && next);
+    pause(); plan = next; art = loaded;
+    $("why").textContent = why; $("note").textContent = note;
+    if (!plan) { show(0); $("sheets").replaceChildren(); return; }
+    show(t); if (playing) play();
+    await listSheets($("sheets"), names, () => mine === ticket);
+  }
+
+  // ---------------------------------------------------------------- sheets, cell by cell
+  const link = (text, href, file) => make("a", { href, download: file }, text);
+  async function slot(name) {
+    const k = known.get(name), { from, used } = source(name), image = await imageOf(used), n = k.cells.length, w = k.w / n, zoom = w > 100 ? 1 : 2, file = name.split("/")[1] + ".png";
+    const whole = document.createElement("canvas"); whole.width = k.w; whole.height = k.h; whole.getContext("2d").putImageData(image, 0, 0);
+    const cells = make("tr"), labels = make("tr");
+    k.cells.forEach((label, i) => {
+      const c = make("canvas", { width: w, height: k.h }); c.style.width = w * zoom + "px"; c.style.height = k.h * zoom + "px";
+      c.getContext("2d").drawImage(whole, -i * w, 0);
+      cells.append(make("td", {}, c)); labels.append(make("td", {}, label));
+    });
+    const pick = make("input", { type: "file", accept: ".png,image/png", hidden: true }), choose = make("button", {}, "Replace...");
+    choose.onclick = () => pick.click();
+    pick.onchange = () => { if (pick.files.length) take([...pick.files], name); };
+    const line = make("p", {}, make("b", {}, file), ` ${k.w}x${k.h}${n > 1 ? `, ${n} cells of ${w}x${k.h}` : ""}. ${k.note ? k.note + ". " : ""}`,
+      { yours: "This is your image. ", site: "", "stand-in": `This army has no image for this sheet. The scene uses ${/_os(_|$)/.test(used) ? "the Orange Star image" : "a placeholder"}. ` }[from], choose, pick, " ");
+    if (from === "yours") {
+      const off = make("button", {}, "Remove"); off.onclick = async () => { await Sprites.remove(name); refresh(); };
+      const mine = make("button", {}, "Download"); mine.onclick = () => saveAs(Sprites.own.get(name).blob, file);
+      line.append(off, " ", mine);
+    } else line.append(onSite.has(name) ? link("Download", `art/${name}.png`, file) : link("Download the Orange Star image", `art/${as(name, "os")}.png`, file));
+    const table = make("table", { className: "cell", border: 1 }, cells, labels), box = make("div", { className: "slot" }, line, table);
+    box.dataset.name = name;
+    return box;
+  }
+  async function listSheets(into, names, current) {
+    try { const slots = await Promise.all(names.map(slot)); if (current()) into.replaceChildren(...slots); } catch (e) { if (current()) into.replaceChildren(make("p", { className: "bad" }, `${e.message}.`)); }
+  }
+
+  // Any sheet, also those this battle doesn't use
+  const GROUPS = [...Object.entries(armies).map(([a, label]) => ["army " + a, label]), ["bg", "Other backgrounds"], ["fx", "Effects"], ["hud", "Numbers, stars and bar"], ["face", "CO faces"]];
+  $("group").append(...options(GROUPS)); $("group").value = "army " + $("la").value;
+  function fillSheets() {
+    const g = $("group").value;
+    $("sheet").replaceChildren(...options([...known].filter(([name, k]) => (g.startsWith("army ") ? k.army === g.slice(5) : !k.army && name.startsWith(g + "/"))).map(([name]) => [name, name.split("/")[1]])));
+  }
+  let oneTicket = 0;
+  function showOne() { const mine = ++oneTicket; return listSheets($("one"), [$("sheet").value], () => mine === oneTicket); }
+  $("group").onchange = () => { fillSheets(); showOne(); }; $("sheet").onchange = showOne;
+
+  // ---------------------------------------------------------------- the artist's files
+  function saveAs(blob, file) { const url = URL.createObjectURL(blob), a = link("", url, file); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
+  function listMine() {
+    const names = [...Sprites.own.keys()].sort();
+    $("count").textContent = (names.length ? `Number of sprites: ${names.length}` : "You have not added any sprites.") + (Sprites.kept ? "" : " This browser cannot store your sprites. This can occur in a private window. You will lose them when you close the page.");
+    $("mine").replaceChildren(...names.map((name) => { const off = make("button", {}, "Remove"); off.onclick = async () => { await Sprites.remove(name); refresh(); }; return make("li", {}, `${name.split("/")[1]}.png `, off); }));
+    $("zip").disabled = $("clear").disabled = !names.length;
+  }
+  function refresh() { listMine(); return Promise.all([update(), showOne()]); }
+  // onto: the sheet they were dropped on, if any. One file on a sheet goes there whatever its name is.
+  async function take(list, onto) {
+    const lines = [], good = [];
+    for (const f of list) {
+      if (!/\.png$/i.test(f.name) && !(onto && list.length === 1)) { if (!/^(\.|thumbs\.db$|manifest\.json$)/i.test(f.name)) lines.push([f.name, "Not used. This is not a PNG file", true]); continue; }
+      const name = onto && list.length === 1 ? onto : nameFor(f);
+      if (!name) { lines.push([f.name, "Not used. No sheet has this name. To use this file, drop it on the correct sheet", true]); continue; }
+      const k = known.get(name), { error, warning } = await Sprites.put(name, f, k.w, k.h);
+      if (error) lines.push([f.name, `Not used. ${error}`, true]); else { good.push(name); if (warning) lines.push([f.name, `Used. ${warning}`, true]); }
+    }
+    const head = `Files used: ${good.length} of ${list.length}${good.length ? ": " + good.map((n) => n.split("/")[1]).join(", ") : ""}.`;
+    $("log").replaceChildren(make("p", {}, head), ...(lines.length ? [make("ul", {}, ...lines.map(([f, text]) => make("li", { className: "bad" }, `${f}: ${text}.`)))] : []));
+    await refresh();
+  }
+  const target = (e) => (e.target.closest ? e.target.closest(".slot") : null);
+  let lit = null;
+  const light = (el) => { if (lit !== el) { if (lit) lit.classList.remove("over"); if (el) el.classList.add("over"); lit = el; } };
+  addEventListener("dragover", (e) => { if (![...e.dataTransfer.types].includes("Files")) return; e.preventDefault(); light(target(e) || $("drop")); });
+  addEventListener("dragleave", (e) => { if (!e.relatedTarget) light(null); });
+  addEventListener("drop", async (e) => {
+    if (![...e.dataTransfer.types].includes("Files")) return;
+    e.preventDefault(); light(null);
+    const on = target(e), list = await Sprites.dropped(e.dataTransfer);
+    take(list, on && on.dataset.name);
+  });
+  for (const what of ["files", "folder"]) {
+    const input = $(what + "-in"); $(what).onclick = () => input.click();
+    input.onchange = () => { const list = [...input.files]; input.value = ""; if (list.length) take(list); };
+  }
+  $("zip").onclick = async () => saveAs(await Sprites.zip(), "my_sprites.zip");
+  $("clear").onclick = async () => { if (confirm(`Remove all your sprites from this browser? Number of sprites: ${Sprites.own.size}`)) { await Sprites.clear(); refresh(); } };
+
+  // ---------------------------------------------------------------- start
+  $("play").onclick = () => (stopClock ? pause() : play());
+  $("back").onclick = () => { pause(); show(t - 1); }; $("next").onclick = () => { pause(); show(t + 1); };
+  $("slider").max = S.FRAMES - 1; $("slider").oninput = (e) => { pause(); show(Number(e.target.value)); };
+  $("speed").onchange = () => { if (stopClock) play(); };
+  const zoom = () => { $("screen").style.width = S.W * $("zoom").value + "px"; }; $("zoom").onchange = zoom; zoom();
+  $("battle").onsubmit = (e) => e.preventDefault();
+  $("battle").onchange = (e) => { update(); if (e.target === $("fill")) showOne(); };
+  await Sprites.load((name) => known.get(name));
+  fillSheets(); await refresh();
+  window.tester = { ready: true, update, take, source, readBattle, known, state: () => ({ t, playing: !!stopClock, plan: !!plan }) }; // for tests
+})().catch((e) => { document.getElementById("why").textContent = `The page could not start. ${e.message}. Reload the page to try again.`; });

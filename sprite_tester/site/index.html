@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob:; form-action 'none'">
+<link rel="icon" href="art/fx/shell.png">
+<link rel="stylesheet" href="site.css">
+<script src="theme.js"></script>
+<title>Battle sprite tester</title>
+</head>
+<body>
+<h1>Battle sprite tester</h1>
+<p><b>Tester</b> | <a href="downloads.html">Downloads</a> | <a href="about.html">About and art guide</a></p>
+<p class="text">Use this page to test your sprites in an Advance Wars battle scene. Your files stay in your browser. The page does not upload them.</p>
+<noscript><p class="bad">This page needs JavaScript.</p></noscript>
+
+<div class="pair">
+<div>
+<h2>Scene</h2>
+<canvas id="screen" width="240" height="160" role="img" aria-label="Battle scene"></canvas>
+<p id="why" class="bad" role="status"></p>
+<input type="range" id="slider" min="0" value="0" aria-label="Frame">
+<p><button id="play">Play</button> <button id="back">Previous frame</button> <button id="next">Next frame</button> <span id="frame"></span></p>
+<p><label><input type="checkbox" id="loop" checked> Loop</label>
+<label>Speed <select id="speed"><option value="0.25">1/4</option><option value="0.5">1/2</option><option value="1" selected>1x</option><option value="2">2x</option></select></label>
+<label>Zoom <select id="zoom"><option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option><option value="4">4x</option></select></label></p>
+</div>
+<div>
+<h2>Battle</h2>
+<form id="battle">
+<div id="sides"></div>
+<p><label>Attacker <select id="at"><option value="left">Left</option><option value="right">Right</option></select></label>
+<label>Weather <select id="w"><option value="clear">Clear</option><option value="rain">Rain</option><option value="snow">Snow</option></select></label>
+<label>Missing images <select id="fill"><option value="black">Placeholder, same as the userscript</option><option value="os">Orange Star image</option></select></label></p>
+</form>
+<p id="note"></p>
+<p>The URL contains these settings as query parameters.</p>
+<div class="drop" id="drop">
+<p>Drop PNG files or folders anywhere on this page. If the file name matches a sheet, the page uses the file for that sheet. For example, <b>tank_rf.png</b> is the Red Fire tank. If the name does not match, drop the file on the correct sheet below.</p>
+<p><button id="files">Choose files...</button> <button id="folder">Choose a folder...</button>
+<input type="file" id="files-in" accept=".png,image/png" multiple hidden><input type="file" id="folder-in" webkitdirectory multiple hidden></p>
+</div>
+<div id="log" role="status"></div>
+</div>
+</div>
+
+<h2>Your sprites</h2>
+<p id="count"></p>
+<ul id="mine"></ul>
+<p><button id="zip">Download my sprites</button> <button id="clear">Remove all</button></p>
+
+<h2>Find a sheet</h2>
+<p><label>Group <select id="group"></select></label> <label>Sheet <select id="sheet"></select></label></p>
+<div id="one"></div>
+
+<h2>Sheets in this battle</h2>
+<div id="sheets"></div>
+
+<script src="battle-scene.js"></script>
+<script src="sprites.js"></script>
+<script src="tester.js"></script>
+</body>
+</html>

@@ -15,7 +15,7 @@ common terrain are in since; that version has only run on the mock page. Details
 | First milestone | **Infantry vs Infantry**, OS vs BM, HQ terrain, end to end |
 | Packaging | **Separate userscript and repo.** Copy proven code from `power_animation`; the two must coexist |
 | Engine | **Separate from the userscript.** `engine/` stands alone so other developers can review and adapt it (e.g. for AWBW's standalone replay viewer); the userscript only copies it in. See §3 |
-| Armies not in AW2 | For now the **`unknown` army**: Orange Star's pictures with every visible pixel in #000000, made by `tools/unknown_army.py` (author, 2026-12-30; before that an untinted copy of Orange Star). Their own art is used picture by picture as soon as it exists (D17). Follow-up, §6: recolours, then custom art |
+| Armies not in AW2 | For now the **`unknown` army**: Orange Star's pictures with every visible pixel in #000000 (cities and HQs in #808080), made by `tools/unknown_army.py` (author, 2026-12-30; before that an untinted copy of Orange Star). Their own art is used picture by picture as soon as it exists (D17). Follow-up, §6: recolours, then custom art |
 | Units not in AW2 | **Skipped** for now: no scene plays. Open follow-up, see §5 |
 | Defence stars | Show **AWBW's** values. Believed to equal AW2's; record any differences in §5 |
 | Capture | **Lua edits RAM** to set up matchups. The ROM and `.sav` are never modified |
@@ -213,7 +213,7 @@ If a battle needs a unit, weapon or background we have no art for, no scene play
 5. What happens to a turn's autoplay in replays, where many attacks arrive quickly?
 
 **Follow-ups after the first release**
-0. **The 15 armies AW2 lacks are black copies of Orange Star** (`unknown`, D17 in the engine): soldiers, HP strip, cities, HQ. Replace with recolours or custom art; the engine
+0. **The 15 armies AW2 lacks are black copies of Orange Star, cities and HQs grey** (`unknown`, D17 in the engine): soldiers, HP strip, cities, HQ. Replace with recolours or custom art; the engine
    picks up each picture that exists, no code needed (`engine/README.md`, "Art"). The cartridge
    recolours soldiers by swapping one palette, so that is a workable way; each army then also needs a choice of whose drawings to use.
 1. AWBW-only units: who draws them, and which AW2 units should their timing be based on?
@@ -565,3 +565,11 @@ Closest AW2 unit, for the clock:
 | Effects drawn for five small targets look wrong on one big one | AW2's bomber and ships already have five hit places on one drawing; do the same |
 | DS paths are made for a 3D camera | Use their directions and timing, fit the distances to AW2's flat scene |
 | The art import grows and mixes two games | One folder as now; the script skips a battle whose art is missing, so AW2 art alone keeps working |
+
+---
+
+## 10. Sprite tester
+
+A static site for artists, in `sprite_tester/` (see its README): battle setup, drop-in sprites kept in the browser, sheet view, downloads (single sheets,
+packs per army and unit, everything), About with an art guide. Built with `python3 sprite_tester/build.py` into a gitignored `dist/`, uploaded by the author.
+Open: the repository address in `config.json`; sound, once the engine has it.
