@@ -1139,8 +1139,8 @@
   }
   function noSignal(px, s, art, t) {
     snow(px, s.name, t, 0, 0, HALF, H);
-    const sign = art["hud/no_signal"], [top, bottom] = s.air ? [0, 130] : [30, H]; // what the strip leaves free
-    if (sign) blit(px, s.name, sign, 0, 0, sign.width, sign.height, (s.name === "right" ? W - HALF : 0) + ((HALF - sign.width) >> 1), (top + bottom - sign.height) >> 1, true);
+    const sign = art["hud/no_signal"]; // centred in the half, wherever the strip is
+    if (sign) blit(px, s.name, sign, 0, 0, sign.width, sign.height, (s.name === "right" ? W - HALF : 0) + ((HALF - sign.width) >> 1), (H - sign.height) >> 1, true);
   }
 
   // Face, bar, number and stars. The strip and bar are mirrored on the right; the number and stars are not. The bar loses 1 px per 2 HP.

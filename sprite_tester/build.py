@@ -3,7 +3,7 @@
 
 Usage: python3 sprite_tester/build.py          needs ../assets (tools/build_assets.py, then tools/extract_ds.py), ../../power_animation/assets and Pillow
 
-dist/ is deleted and made again each time. The About page's contact details are in config.json; an empty repository leaves its link out.
+dist/ is deleted and made again each time.
 
 dist/art/ is also the Remote URL of both userscripts, battle and power animation: their folders have different names, and manifest.json holds both
 scripts' entries (this one reads "files", the other one "families").
@@ -15,7 +15,6 @@ import shutil
 import sys
 import zipfile
 from pathlib import Path
-from urllib.parse import urlparse
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
@@ -133,18 +132,8 @@ def power_art():
     (DIST / "art" / "manifest.json").write_text(json.dumps({**power, **battle}, separators=(",", ":")))
 
 
-def contact(config):
-    out = f"<p>Made by {esc(config['handle'])} on <a href=\"https://awbw.amarriner.com/\">AWBW</a>.</p>\n"
-    if config["repository"]:
-        if urlparse(config["repository"]).scheme not in ("http", "https"): sys.exit("config.json: repository must be a http(s) address")
-        out += f'<p>Source code: <a href="{esc(config["repository"])}">{esc(config["repository"])}</a></p>\n'
-    else: print("note: config.json has no repository address, so the About page leaves that link out")
-    return out
-
-
 def main():
     names, kinds = read_art()
-    config = json.loads((HERE / "config.json").read_text())
     shutil.rmtree(DIST, ignore_errors=True)
     (DIST / "packs").mkdir(parents=True)
     for n in names:
@@ -152,7 +141,7 @@ def main():
     power_art()
     shutil.copyfile(ROOT / "engine" / "battle-scene.js", DIST / "battle-scene.js")
     (DIST / "sheets.json").write_text(json.dumps({"armies": sheets.ARMIES, "units": sheets.UNITS, "kinds": kinds, "files": names}, separators=(",", ":")))
-    fill = {**downloads(names, kinds), "GUIDE": guide(kinds), "ARMIES": ", ".join(f"<b>{a}</b> {esc(n)}" for a, n in sheets.ARMIES.items() if a != "unknown"), "CONTACT": contact(config), "SENDING": f"<p>{esc(config['sending'])}</p>"}
+    fill = {**downloads(names, kinds), "GUIDE": guide(kinds), "ARMIES": ", ".join(f"<b>{a}</b> {esc(n)}" for a, n in sheets.ARMIES.items() if a != "unknown")}
     for p in SITE.iterdir():
         text = p.read_text()
         if p.suffix == ".html": text = re.sub(r"\{\{(\w+)\}\}", lambda m: fill[m[1]], text)

@@ -574,4 +574,4 @@ Closest AW2 unit, for the clock:
 
 A static site for artists, in `sprite_tester/` (see its README): battle setup, drop-in sprites kept in the browser, sheet view, downloads (single sheets,
 packs per army and unit, everything), About with an art guide. Built with `python3 sprite_tester/build.py` into a gitignored `dist/`, uploaded by the author.
-Open: the repository address in `config.json`; sound, once the engine has it.
+Open: the repository address in `sprite_tester/site/about.html`; sound, once the engine has it.
