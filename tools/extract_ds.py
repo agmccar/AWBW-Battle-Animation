@@ -12,12 +12,12 @@ piece of the plane they share is kept. The engine places them by that shared ori
   bg/pipe.png                    the pipe a Piperunner stands on, drawn over any background
   face/<co>.png                  the nine COs who aren't in AW2
 """
-import json
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ds_rom import ARMIES, CX, CY, Rom, np, rgba, unlz  # noqa: F401 (this also caps the memory)
 from PIL import Image
+import unknown_army
 
 ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / "Advance Wars - Dual Strike (USA, Australia).nds"
@@ -110,9 +110,7 @@ def main():
     save(effect(rom, "0da", 0x2360C60, (1, 2, 3, 4), (-60, -60, -20, 12)), "fx/pipe_flash.png")
     save(effect(rom, "0c1", 0x236160C, (1, 2, 3), (-47, -27, -15, -11)), "fx/pipe_shell.png")
     save(pipe(rom), "bg/pipe.png")
-    files = sorted(str(p.relative_to(OUT).with_suffix("")) for p in OUT.glob("*/*.png"))
-    (OUT / "manifest.json").write_text(json.dumps({"files": files}, indent=1) + "\n")
-    print(len(files), "pictures in the manifest")
+    unknown_army.make(OUT)  # and the manifest
 
 
 if __name__ == "__main__":

@@ -158,8 +158,9 @@
  *   D15 Fades can differ from the cartridge by rounding (up to 8 of 255 per channel).
  *   D16 The cartridge draws the soldiers of the CO's nation in the army's colour: Andy leading Green Earth gets Orange Star soldiers in green.
  *       AWBW's map sprites follow the army alone, so we draw each army's own soldiers whoever leads it.
- *   D17 The 15 armies AW2 doesn't have look exactly like Orange Star, untinted, wherever they have no art of their own: soldiers, units, HP strip,
- *       cities and HQ. It goes picture by picture: add units/tank_rf and Red Fire's tank is its own while the rest stays borrowed. Muzzle
+ *   D17 The 15 armies AW2 doesn't have use the "unknown" army's pictures wherever they have no art of their own: soldiers, units, HP strip,
+ *       cities and HQ. Those are Orange Star's with every visible pixel in #000000 (tools/unknown_army.py), so missing art is plain to see.
+ *       It goes picture by picture: add units/tank_rf and Red Fire's tank is its own while the rest stays black. Muzzle
  *       flashes, recoil and the like are always Orange Star's, so their art needs its guns in the same places. Facing (D2) is their own.
  *   D18 On a mountain, groups of 1 to 4 stand in different places when attacking (seen on the left) and defending (seen on the right) [p5_high_hp].
  *       It could depend on the side instead of the role; we go by the role.
@@ -234,12 +235,12 @@
     amberblossom: "ab", jadesun: "js", cobaltice: "ci", pinkcosmos: "pc", tealgalaxy: "tg", purplelightning: "pl", acidrain: "ar",
     whitenova: "wn", azureasteroid: "aa", noireclipse: "ne", silverclaw: "sc", umberwilds: "uw",
   };
-  // AW2 has five armies. The other 15 use their own pictures where there are any and Orange Star's, colours included, for the rest (D17).
+  // AW2 has five armies. The other 15 use their own pictures where there are any and the black ones of "unknown" for the rest (D17).
   const AW2_ARMIES = new Set(["os", "bm", "ge", "yc", "bh"]), OTHER_ARMIES = Object.values(ARMY_NAMES).filter((a) => !AW2_ARMIES.has(a));
-  const codeOf = (army) => (AW2_ARMIES.has(army) || OTHER_ARMIES.includes(army) ? army : "os");  // whose name a picture carries
-  const measuredAs = (army) => (AW2_ARMIES.has(army) ? army : "os");                             // whose muzzle places and small habits it has
+  const codeOf = (army) => (AW2_ARMIES.has(army) || OTHER_ARMIES.includes(army) ? army : "unknown");  // whose name a picture carries
+  const measuredAs = (army) => (AW2_ARMIES.has(army) ? army : "os");                                  // whose muzzle places and small habits it has
   const BORROWS = new RegExp(`_(?:${OTHER_ARMIES.join("|")})(?=_|$)`);
-  const pictureName = (art, name) => (art[name] ? name : name.replace(BORROWS, "_os"));          // "units/tank_rf" -> "units/tank_os" if there is no tank_rf
+  const pictureName = (art, name) => (art[name] ? name : name.replace(BORROWS, "_unknown"));     // "units/tank_rf" -> "units/tank_unknown" if there is no tank_rf
   const picture = (art, name) => art[pictureName(art, name)];
 
   // nameAt(x, y) returns AWBW's terrain name ("Plain", "Orange Star HQ"), or nothing off the map. null = a background we don't have.

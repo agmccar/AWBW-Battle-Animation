@@ -32,12 +32,12 @@ Everything is stored as it looks on the LEFT side of the screen; the renderer mi
   hud/stars.png              DEF + 0-4 stars, 52x18 each (_L, _R)
   manifest.json              list of the files, for the userscript's remote source
 """
-import json
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from compose import *  # noqa: F403
 from coverage import SCENES, WEATHER
+import unknown_army
 
 CAPS = Path(sys.argv[1] if len(sys.argv) > 1 else "captures")
 OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "assets")
@@ -481,8 +481,7 @@ def main():
                 raise SystemExit(f"stars {side}{n}: derived picture differs from the capture")
             out.append(h)
         save(np.hstack(out), f"hud/stars_{side}.png")
-    files = sorted(str(p.relative_to(OUT).with_suffix("")) for p in OUT.glob("*/*.png"))
-    (OUT / "manifest.json").write_text(json.dumps({"files": files}, indent=1) + "\n")
+    unknown_army.make(OUT)  # and the manifest
 
 
 if __name__ == "__main__":

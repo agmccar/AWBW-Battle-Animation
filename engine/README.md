@@ -36,8 +36,8 @@ else BattleScene.play(canvas.getContext("2d"), BattleScene.plan(battle), art, { 
 
 ## Art
 
-Only the five AW2 armies (`os bm ge yc bh`) need art. The other 15 (`rf gs bd ab js ci pc tg pl ar wn aa ne sc uw`) can have their own, one
-picture at a time: any they lack is drawn as `os` (D17). Add `units/tank_rf`, `bg/city_rf` or `hud/strip_rf_L` with the size and cells listed
+Only the five AW2 armies (`os bm ge yc bh`) and `unknown` need art. The other 15 (`rf gs bd ab js ci pc tg pl ar wn aa ne sc uw`) can have their own, one
+picture at a time: any they lack is drawn as `unknown` (D17), Orange Star's pictures in plain black, which `../tools/unknown_army.py` makes. Add `units/tank_rf`, `bg/city_rf` or `hud/strip_rf_L` with the size and cells listed
 below, and it is used; no code changes. Guns belong where Orange Star's are, since muzzle flashes appear at the same places. A unit
 spread over several pictures (`tank_`, `tank_gun_`, `tank_gun_..._up`) changes colours between battles until all of them are there. The same
 goes for a city's `_b` view and the `_rain` and `_snow` backgrounds.
@@ -100,7 +100,7 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `hud/digits` | 11 cells of 56×24 | numbers 0-10 |
 | `hud/stars_L`, `hud/stars_R` | 5 cells of 52×18 | "DEF" with 0-4 stars, for each side |
 
-`../tools/build_assets.py` cuts these from your own captures, made with `../tools/capture_battle.lua`. Then `../tools/extract_ds.py` adds Dual Strike's from its ROM.
+`../tools/build_assets.py` cuts these from your own captures, made with `../tools/capture_battle.lua`. Then `../tools/extract_ds.py` adds Dual Strike's from its ROM. Both also make the `unknown` army's.
 
 ## Changing it
 
