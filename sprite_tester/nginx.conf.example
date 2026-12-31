@@ -1,6 +1,13 @@
 # Sample for the sprite tester: a static site, so nginx only hands out the files in dist/.
 # Put the contents of dist/ in /var/www/sprite_tester, change server_name, and add HTTPS the way you usually do (certbot, for one).
-# In a subfolder of a site you already have, skip the server block and use the location block at the end instead: every link in the pages is relative.
+# In a subfolder of a site you already have, keep the map block, skip the server block and use the location block at the end instead: every link in the pages is relative.
+
+# The userscripts load about 600 files from art/ on each game page. Browsers keep those for an hour without asking, so new art can take that long to show.
+# They ask about every other file each time, so a new page shows at once.
+map $uri $sprites_cache {
+    default  "no-cache";
+    ~/art/   "max-age=3600";
+}
 
 server {
     listen 80;
@@ -10,8 +17,9 @@ server {
     root /var/www/sprite_tester;
     index index.html;
 
-    # Browsers keep the files but ask whether they changed, so an upload shows at once.
-    add_header Cache-Control "no-cache";
+    add_header Cache-Control $sprites_cache;
+    # Lets the userscripts, which run on awbw.amarriner.com, read the art. Without it the browser blocks them.
+    add_header Access-Control-Allow-Origin "*" always;
     # Asks search engines not to list the site. A robots.txt that shuts them out would keep them from seeing this.
     add_header X-Robots-Tag "noindex" always;
     add_header X-Content-Type-Options "nosniff" always;
@@ -29,7 +37,8 @@ server {
 # location /sprites/ {
 #     alias /var/www/sprite_tester/;
 #     index index.html;
-#     add_header Cache-Control "no-cache";
+#     add_header Cache-Control $sprites_cache;
+#     add_header Access-Control-Allow-Origin "*" always;
 #     add_header X-Robots-Tag "noindex" always;
 #     add_header X-Content-Type-Options "nosniff" always;
 #     limit_except GET { deny all; }

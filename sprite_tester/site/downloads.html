@@ -8,12 +8,17 @@
 <link rel="icon" href="art/fx/shell.png">
 <link rel="stylesheet" href="site.css">
 <script src="theme.js"></script>
+<script src="address.js" defer></script>
 <title>Downloads - Battle sprite tester</title>
 </head>
 <body>
 <h1>Downloads</h1>
 <p><a href="index.html">Tester</a> | <b>Downloads</b> | <a href="about.html">About and art guide</a></p>
 <p class="text">This page has all {{COUNT}} images. If you draw an image for another army, use the same size and the same cells. The <a href="about.html#guide">art guide</a> lists the sizes and the cells.</p>
+
+<h2>Use the art in the userscripts</h2>
+<p class="text">This address works in the battle animation script and in the power animation script. In the settings of each script, set "Art source" to "Remote URL". Then paste the address.</p>
+<p><input id="address" type="text" readonly size="50" aria-label="Remote URL"> <button id="copy" type="button">Copy</button></p>
 
 <h2>Packs</h2>
 <p>{{PACK_ALL}}</p>

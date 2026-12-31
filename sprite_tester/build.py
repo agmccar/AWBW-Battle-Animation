@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """build.py: builds the sprite tester, a static site, into sprite_tester/dist/. Upload that folder; it contains game art, so never commit it.
 
-Usage: python3 sprite_tester/build.py          needs ../assets (tools/build_assets.py, then tools/extract_ds.py) and Pillow
+Usage: python3 sprite_tester/build.py          needs ../assets (tools/build_assets.py, then tools/extract_ds.py), ../../power_animation/assets and Pillow
 
 dist/ is deleted and made again each time. The About page's contact details are in config.json; an empty repository leaves its link out.
+
+dist/art/ is also the Remote URL of both userscripts, battle and power animation: their folders have different names, and manifest.json holds both
+scripts' entries (this one reads "files", the other one "families").
 """
 import html
 import json
@@ -22,6 +25,8 @@ from templates import template  # noqa: E402
 
 ROOT, SITE, DIST = HERE.parent, HERE / "site", HERE / "dist"
 ART = ROOT / "assets"
+POWER = ROOT.parent / "power_animation" / "assets"
+POWER_FILES = ("bursts/*.png", "overlays/*.png", "sfx/*.ogg", "banner/**/*.png")  # what its script loads
 ARMY = re.compile(r"_(%s)(?=_|$)" % "|".join(sheets.ARMIES))
 esc = html.escape
 
@@ -114,6 +119,20 @@ def guide(kinds):
     return rows
 
 
+def power_art():
+    """Adds the power animation script's art to art/, and writes the manifest for both scripts."""
+    for pattern in POWER_FILES:
+        found = sorted(POWER.glob(pattern))
+        if not found: sys.exit(f"No {pattern} in {POWER}")
+        for p in found:
+            to = DIST / "art" / p.relative_to(POWER)
+            if to.exists(): sys.exit(f"Both scripts have a file {p.relative_to(POWER)}")
+            to.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(p, to)
+    battle, power = (json.loads((folder / "manifest.json").read_text()) for folder in (ART, POWER))
+    if battle.keys() & power.keys(): sys.exit(f"Both manifests have {battle.keys() & power.keys()}")
+    (DIST / "art" / "manifest.json").write_text(json.dumps({**power, **battle}, separators=(",", ":")))
+
+
 def contact(config):
     out = f"<p>Made by {esc(config['handle'])} on <a href=\"https://awbw.amarriner.com/\">AWBW</a>.</p>\n"
     if config["repository"]:
@@ -130,6 +149,7 @@ def main():
     (DIST / "packs").mkdir(parents=True)
     for n in names:
         to = DIST / "art" / (n + ".png"); to.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(ART / (n + ".png"), to)
+    power_art()
     shutil.copyfile(ROOT / "engine" / "battle-scene.js", DIST / "battle-scene.js")
     (DIST / "sheets.json").write_text(json.dumps({"armies": sheets.ARMIES, "units": sheets.UNITS, "kinds": kinds, "files": names}, separators=(",", ":")))
     fill = {**downloads(names, kinds), "GUIDE": guide(kinds), "ARMIES": ", ".join(f"<b>{a}</b> {esc(n)}" for a, n in sheets.ARMIES.items() if a != "unknown"), "CONTACT": contact(config), "SENDING": f"<p>{esc(config['sending'])}</p>"}

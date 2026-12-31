@@ -3,8 +3,11 @@
 A static site where artists drop in their sprites and see them in a battle scene. It draws with `../engine/battle-scene.js`, unchanged. Dropped
 files stay in the artist's browser (IndexedDB); the server only hands out files.
 
-    python3 sprite_tester/build.py      # needs ../assets and Pillow; writes sprite_tester/dist/, about 12 MB
-    python3 -m http.server 8123 --bind 127.0.0.1 -d sprite_tester/dist      # to try it here
+It also hosts the art for both userscripts, battle and power animation. One address works as the Remote URL in each: `https://<site>/art/`
+(the downloads page shows it). It has to be HTTPS, and the server has to send the `Access-Control-Allow-Origin` header, as in the nginx sample.
+
+    python3 sprite_tester/build.py      # needs assets/, ../power_animation/assets/ and Pillow; writes sprite_tester/dist/, about 13 MB
+    python3 -m http.server 8123 --bind 127.0.0.1 -d sprite_tester/dist      # to try it here (without the Remote URL: no such header)
 
 To try it with nginx and the sample config, from the repository's root, at http://localhost:8080 (Ctrl+C stops it):
 
@@ -27,6 +30,7 @@ for a site of its own or a subfolder.
 | `site/tester.js` | the tester page |
 | `site/sprites.js` | the artist's files: checking, storing, zipping |
 | `site/aseprite.js` | reads Aseprite files and makes PNG sheets of them |
+| `site/address.js` | shows the Remote URL on the downloads page |
 | `site/theme.js` | the Theme menu (Auto, Light, Dark) on every page |
 
-After a change to the engine or the art, the site has to be built and uploaded again.
+After a change to the engine or to the art of either script, the site has to be built and uploaded again.
