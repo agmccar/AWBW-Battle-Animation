@@ -29,9 +29,9 @@
   const numbers = (from) => Array.from({ length: 11 - from }, (_, i) => [String(10 - i), String(10 - i)]);
   const FIELDS = { // letter in the address: label, choices (none: a tick box)
     u: ["Unit", Object.entries(units)], a: ["Army", NATIONS], t: ["Terrain", Object.entries(PLACES).map(([k, [label]]) => [k, label])], h: ["HP before", numbers(1)], x: ["HP after", numbers(0)],
-    c: ["CO", [["none", "None"], ...COS.map((c) => [c, title(c)])]], o: ["Out of ammo"], d: ["Submerged"],
+    c: ["CO", [["none", "None"], ...COS.map((c) => [c, title(c)])]], v: ["Hidden", [["no", "No"], ["hp", "HP (Sonja)"], ["unit", "Unit (fog)"]]], o: ["Out of ammo"], d: ["Submerged"],
   };
-  const START = { left: { u: "tank", a: "rf", t: "plain", h: "10", x: "7", c: "andy" }, right: { u: "tank", a: "bm", t: "plain", h: "10", x: "5", c: "olaf" } };
+  const START = { left: { u: "tank", a: "rf", t: "plain", h: "10", x: "7", c: "andy", v: "no" }, right: { u: "tank", a: "bm", t: "plain", h: "10", x: "5", c: "olaf", v: "no" } };
   for (const side of SIDES) {
     const table = make("table");
     for (const [key, [label, choices]] of Object.entries(FIELDS)) {
@@ -58,7 +58,7 @@
       at("d").disabled = unit !== "sub";
       if (Number(at("x").value) > Number(at("h").value)) at("x").value = at("h").value;
       return { unit, army: at("a").value, co: at("c").value, bg: at("t").value, stars: PLACES[at("t").value][1], hp: 10 * at("h").value, hpAfter: 10 * at("x").value,
-        ...(at("o").checked && { ammo: 0 }), ...(unit === "sub" && at("d").checked && { dived: true }) };
+        ...(at("o").checked && { ammo: 0 }), ...(unit === "sub" && at("d").checked && { dived: true }), ...(at("v").value !== "no" && { hidden: at("v").value }) };
     };
     const b = { attacker: $("at").value, weather: $("w").value === "clear" ? undefined : $("w").value, left: side("left"), right: side("right") };
     return b;

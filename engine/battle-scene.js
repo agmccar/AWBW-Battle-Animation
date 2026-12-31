@@ -21,7 +21,7 @@
  *
  *            and dived: true for a submerged sub, which only subs and cruisers can attack
  *
- *            hidden: "static" or "blink", for a unit whose HP the viewer may not know (AWBW's Sonja), and hiddenBar: "full" (default), "empty" or "static". D44
+ *            hidden: "hp" if the viewer may see the unit but not its HP (AWBW's Sonja), D44, or "unit" if they may not see it at all (fog), D45
  *
  * All of Advance Wars 2's units are here, and the six AWBW took from Advance Wars: Dual Strike: megatank, piperunner, stealth, blackbomb, blackboat, carrier.
  *
@@ -175,9 +175,11 @@
  *   D43 The missiles of a Carrier and a Stealth fly until they are out of the picture. AW2's own (missile trucks, rockets, fighters, battle copters, cruisers) mostly
  *       vanish up to some 50 px before the edge, as on the cartridge.
  *   AWBW only:
- *   D44 PROTOTYPE. Hidden HP (Sonja): AW2 has nothing like it. The unit is planned as 100 -> 100, or 100 -> 0 if it is destroyed, so figures, shots and
- *       hits don't tell its HP; the strip has no number. "static": TV noise instead of its half, whatever happens to it. "blink": it is drawn every other
- *       frame, those on which explosions (D20) aren't. The other unit is shown as it is, and so is whether there is a counterattack.
+ *   D44 Hidden HP (Sonja): AW2 has nothing like it. The unit is planned as 100 -> 100, or 100 -> 0 if it is destroyed, so figures, shots and
+ *       hits don't tell its HP; the strip has no number and grain for a bar. The unit is drawn solid and its half looks
+ *       like a worn video tape. The other unit is shown as it is, and so is whether there is a counterattack.
+ *   D45 Hidden unit (fog, e.g. an artillery out of sight): TV noise instead of its half and in its bar, whatever happens to it, with a "no signal" sign. No number.
+ *       The strip shows the CO and stars it is given: leave out what the viewer may not know.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -790,7 +792,7 @@
   // Aircraft are over the clouds wherever they are, without defence stars. Ships are at sea, also on a reef, in a port or on a shoal [p5_ship_9] [p5_ship_11] [p5_ship_13]
   const inSky = (s) => (isShip(s.unit) ? { ...s, bg: "sea" } : flies(s.unit) ? { ...s, bg: "sky", stars: s.stars === null || s.stars === undefined ? s.stars : 0 } : s);
 
-  // What may be shown of a unit with hidden HP: a full one that survives or is destroyed (D44)
+  // What may be shown of a unit with hidden HP: a full one that survives or is destroyed (D44, D45)
   const masked = (s) => (s.hidden ? { ...s, hp: 100, hpAfter: s.hpAfter > 0 ? 100 : 0 } : s);
 
   function plan(b) {
@@ -1080,9 +1082,9 @@
     }
   }
 
-  // TV noise (D44): grey, 1 px grain, new every 2 frames. It depends on place and frame only, so a frame always looks the same.
+  // TV noise (D45): grey, 1 px grain, new every 4 frames. It depends on place and frame only, so a frame always looks the same.
   function noise(X, Y, t) {
-    let h = Math.imul(X + 1, 0x9e3779b1) ^ Math.imul(Y + 1, 0x85ebca6b) ^ Math.imul((t >> 1) + 1, 0xc2b2ae35);
+    let h = Math.imul(X + 1, 0x9e3779b1) ^ Math.imul(Y + 1, 0x85ebca6b) ^ Math.imul((t >> 2) + 1, 0xc2b2ae35);
     h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
     return 24 + (((h ^ (h >>> 15)) >>> 27) * 6); // 24 to 210
   }
@@ -1090,6 +1092,49 @@
     for (let Y = Math.max(0, y); Y < Math.min(H, y + h); Y++) for (let lx = Math.max(0, x); lx < Math.min(HALF, x + w); lx++) {
       const X = side === "right" ? W - 1 - lx : lx, q = (Y * W + X) * 4;
       px[q] = px[q + 1] = px[q + 2] = noise(X, Y, t);
+    }
+  }
+  // A worn video tape (D44) over what has been drawn of one half. Like noise() it depends on place and frame only. Whole pixels and rows, no blur.
+  const TAPE = {
+    band: { every: 147, height: 11, speed: 1.5 }, // tracking band: rolls up from the bottom, px per frame; 114 frames to cross, then 33 without it
+  };
+  const GREYS = [40, 104, 168, 232];
+  function chance(a, b, c) { // 0 to 1
+    let h = Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca6b) ^ Math.imul(c + 1, 0xc2b2ae35);
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+    return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+  }
+  const grain = (X, Y, t) => GREYS[Math.floor(chance(X >> 1, Y, Math.floor(t / 3)) * 4)]; // 2 px wide, new every 3 frames
+  function tapeBar(px, side, t, x, y, w, h) { // the HP bar filled with the tape's grain; x as in blit
+    for (let Y = y; Y < y + h; Y++) for (let lx = Math.max(0, x); lx < Math.min(HALF, x + w); lx++) {
+      const X = side === "right" ? W - 1 - lx : lx, q = (Y * W + X) * 4;
+      px[q] = px[q + 1] = px[q + 2] = grain(X, Y, t);
+    }
+  }
+  function tape(px, side, t) {
+    const right = side === "right", x0 = right ? W - HALF : 0, src = px.slice(), late = right ? 0 : 19, { band } = TAPE; // late: two hidden halves don't move together
+    const top = Math.floor(H - ((t + late) % band.every) * band.speed);
+    for (let Y = 0; Y < H; Y++) {
+      const wobble = chance((Y + (t >> 2)) >> 3, x0, 1), torn = Y >= top && Y < top + band.height;
+      const dx = torn ? 4 + Math.floor(chance(Y >> 1, x0, t >> 1) * 5) : wobble < 0.25 ? -1 : wobble > 0.75 ? 1 : 0;
+      const at = (x, c) => src[(Y * W + x0 + Math.max(0, Math.min(HALF - 1, x - dx))) * 4 + c];
+      for (let x = 0; x < HALF; x++) {
+        const q = (Y * W + x0 + x) * 4;
+        let rgb = [at(x - 1, 0), at(x, 1), at(x + 1, 2)]; // red and blue a pixel off to either side
+        if (torn && chance((x0 + x) >> 1, Y, 1000 + (t >> 1)) < 0.35) rgb = Array(3).fill(grain(x0 + x, Y, t));
+        const grey = (rgb[0] * 5 + rgb[1] * 9 + rgb[2] * 2) >> 4;
+        for (let c = 0; c < 3; c++) {
+          let v = (rgb[c] * 3 + grey) >> 2; // a little washed out
+          if (Y & 1) v = (v * 13) >> 4; // scanlines
+          px[q + c] = (v & 0xf8) | (v >> 5); // the GBA's 5 bits per colour
+        }
+      }
+    }
+    // Dropouts: up to 5 short dashes, new every 3 frames
+    for (let k = 0, u = Math.floor(t / 3); k < 5; k++) {
+      if (chance(k, x0, 2000 + u) < 0.4) continue;
+      const Y = Math.floor(chance(k, x0, 3000 + u) * H), x = Math.floor(chance(k, x0, 4000 + u) * HALF), long = 4 + Math.floor(chance(k, x0, 5000 + u) * 15), v = GREYS[k % 2 ? 2 : 3];
+      for (let i = x; i < Math.min(HALF, x + long); i++) { const q = (Y * W + x0 + i) * 4; px[q] = px[q + 1] = px[q + 2] = v; }
     }
   }
   function noSignal(px, s, art, t) {
@@ -1108,39 +1153,33 @@
     const strip = picture(art, stripOf(s, L)), face = art[`face/${s.co}`];
     if (strip) blit(px, s.name, strip, 0, 0, strip.width, strip.height, -off, at.strip);
     if (face) blit(px, s.name, face, 0, 0, face.width, face.height, -off, at.face); // D10
-    const shown = !s.hidden ? hp : s.hiddenBar === "empty" ? 0 : s.hidden === "static" ? 100 : hp; // D44
-    const bar = art["hud/bar_empty"], gone = 50 - Math.floor(shown / 2);
-    if (bar && s.hidden && s.hiddenBar === "static") snow(px, s.name, t, 53 - off, at.bar, bar.width, bar.height);
+    const bar = art["hud/bar_empty"], gone = 50 - Math.floor(hp / 2);
+    if (bar && s.hidden) (s.hidden === "unit" ? snow : tapeBar)(px, s.name, t, 53 - off, at.bar, bar.width, bar.height);
     else if (bar && gone > 0) blit(px, s.name, bar, 0, 0, gone, bar.height, 53 - off, at.bar);
     if (!s.hidden) blit(px, s.name, art["hud/digits"], digit(hp) * 56, 0, 56, 24, (right ? 124 : 60) + dir, at.digits, true);
     if (s.stars !== null && s.stars !== undefined) blit(px, s.name, art[`hud/stars_${L}`], Math.min(4, s.stars) * 52, 0, 52, 18, (right ? 188 : 0) + dir, at.stars, true);
   }
 
   // Back to front: background (which bounces half as high as soldiers and tanks), soldiers and effects, HP strip, then the fade over everything
-  // soft: explosions, and units with hidden HP (D44), half transparent instead of blinking (D20)
+  // soft: explosions half transparent instead of blinking (D20)
   function draw(p, art, t, soft) {
     const px = new Uint8ClampedArray(W * H * 4);
     for (let i = 3; i < px.length; i += 4) px[i] = 255;
     const evy = fade(t);
     if (evy >= 16) return px;
     const blinkOn = t % 2 === (p.odd ? 1 : 0);
-    // units: whether to draw the unit itself (all its pictures are in units/), or only what is around it
-    const paint = (s, units) => {
+    const paint = (s) => {
       // The sky slides past until the closing fade and repeats after 256 px [p4_fighter9_fighter9]
       const bg = picture(art, `bg/${s.picture}`), far = s.air || s.sea, wide = far ? 256 : 128, x = far ? -Math.min(151, Math.max(0, (t - 14) >> 1)) - (s.name === "right" ? 16 : 0) : s.shift ? -scroll(t) : 0, jump = jumpAt(s, t);
       for (const y of jump < 0 ? [0, jump / 2] : [jump / 2]) for (const again of far ? [0, wide] : [0]) blit(px, s.name, bg, 0, 0, wide, bg ? bg.height : 0, x + again, y); // the first fills the rows uncovered below
       if (s.unit === "piperunner") blit(px, s.name, art["bg/pipe"], 0, 0, 128, 164, 0, jump / 2); // D39
-      for (const o of sprites(s, t)) if ((soft || !o.blink || blinkOn) && (units || !o.img.startsWith("units/"))) blit(px, s.name, picture(art, o.img), o.sx, 0, o.shown || o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink, o.glass);
+      for (const o of sprites(s, t)) if (soft || !o.blink || blinkOn) blit(px, s.name, picture(art, o.img), o.sx, 0, o.shown || o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink, o.glass);
     };
     for (const s of [p.left, p.right]) {
-      if (s.hidden === "static") noSignal(px, s, art, t);
-      else if (!s.hidden) paint(s, true);
-      else if (!soft) paint(s, !blinkOn);
-      else { // both frames mixed, so that pictures on top of each other are as transparent as single ones
-        paint(s, true);
-        const withUnit = px.slice();
-        paint(s, false);
-        for (let i = 0; i < px.length; i++) px[i] = (px[i] + withUnit[i]) >> 1;
+      if (s.hidden === "unit") noSignal(px, s, art, t); // D45
+      else {
+        paint(s);
+        if (s.hidden) tape(px, s.name, t); // D44
       }
       drawStrip(px, s, art, t);
     }
@@ -1156,7 +1195,7 @@
     [p.left, p.right].forEach((s, i) => {
       out.add(stripOf(s, "LR"[i]));
       if (s.co && s.co !== "none") out.add(`face/${s.co}`);
-      if (s.hidden === "static") return out.add("hud/no_signal");
+      if (s.hidden === "unit") return out.add("hud/no_signal");
       if (s.sea) for (const part of s.dived ? ["_dive"] : ["", "_waves"]) out.add(`units/${s.unit}${part}_${codeOf(s.army)}`);
       else if (s.air) {
         out.add(`units/${s.unit}_${codeOf(s.army)}`);

@@ -21,6 +21,8 @@ common terrain are in since; that version has only run on the mock page. Details
 | Capture | **Lua edits RAM** to set up matchups. The ROM and `.sav` are never modified |
 | Map during a scene | **Results are held until the scene closes** (HP, explosion). A click skips; a new action ends it early |
 | First public release | Sound, CO faces, speed setting |
+| Hidden HP (Sonja) | The unit is drawn solid at 10 HP under a **worn video tape** effect, with grain in the HP bar and no number (author, 2026-12-31). In the engine: `hidden: "hp"`, D44. The userscript doesn't use it yet: an attack with a `"?"` HP still plays no scene |
+| Unit hidden by fog | **TV static** over its half is in the engine for this (`hidden: "unit"`, D45), e.g. for a hit by an indirect unit out of sight. When to play it is open, §6. Until then: no scene |
 | Never | Pipe seam attacks (`AttackSeam`): AW2 has no battle animation for them (author) |
 
 Carried over from `power_animation`:
@@ -207,7 +209,7 @@ If a battle needs a unit, weapon or background we have no art for, no scene play
 
 **To answer from AWBW's front-end code and replays**
 1. How do we tell a counterattack that did no damage from no counterattack? Ammo helps only for weapons that use it.
-2. What exactly arrives in fog when one side is hidden? Proposed: no scene unless both units are visible to the viewer.
+2. What exactly arrives in fog when one side is hidden? Today: no scene unless both units are visible to the viewer. The engine can cover a hidden unit with static (D45); what the strip may show (CO, army, stars) and how the scene goes without knowing the unit are open.
 3. How does the attack wait for the attacker's move, and how do we start after it?
 4. How do we hold HP and the explosion without disturbing AWBW's state? `power_animation`'s held damage is the starting point.
 5. What happens to a turn's autoplay in replays, where many attacks arrive quickly?

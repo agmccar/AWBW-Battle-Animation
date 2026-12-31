@@ -9,7 +9,7 @@
       cd battle_animation && python3 -m http.server 8123 --bind 127.0.0.1
       http://127.0.0.1:8123/tools/test_page.html
   URL parameters:  ?preset=inf_inf_hq   &f=120 (hold frame 120)   &speed=2   &scale=2
-                   &hidden=right (or left, or left,right: Sonja's hidden HP, D44)   &bar=full | empty | static
+                   &hidden=right (or left, or left,right: hidden HP and hidden unit, D44 and D45)
   The mock AWBW board (units, attacks through the userscript, held results) is added with the userscript.
 -->
 <style>
@@ -30,18 +30,17 @@
 <div class="row" id="presets"></div>
 <div class="views">
   <figure><figcaption><span class="usual">Ours</span><span class="sonja">Normal</span></figcaption><canvas id="ours" width="240" height="160"></canvas></figure>
-  <figure><figcaption><span class="usual">Cartridge</span><span class="sonja">Static</span></figcaption><canvas id="cart" width="240" height="160"></canvas></figure>
-  <figure><figcaption><span class="usual">Difference: <span id="diffn">no capture</span></span><span class="sonja">Blinking</span></figcaption><canvas id="diff" width="240" height="160"></canvas></figure>
+  <figure><figcaption><span class="usual">Cartridge</span><span class="sonja">HP hidden (Sonja)</span></figcaption><canvas id="cart" width="240" height="160"></canvas></figure>
+  <figure><figcaption><span class="usual">Difference: <span id="diffn">no capture</span></span><span class="sonja">Unit hidden (fog)</span></figcaption><canvas id="diff" width="240" height="160"></canvas></figure>
 </div>
 <div class="row">
   <button id="play">Play</button><button id="back">◀ Frame</button><button id="fwd">Frame ▶</button>
   <input type="range" id="slider" min="0" value="0" aria-label="Frame"><span id="fno"></span>
   <label>Speed <select id="speed"><option value="0.25">¼x</option><option value="1" selected>1x</option><option value="2">2x</option></select></label>
 </div>
-<div class="row">HP hidden (Sonja):
+<div class="row">Hidden (Sonja, fog):
   <label><input type="checkbox" id="hide-left"> Left</label>
   <label><input type="checkbox" id="hide-right"> Right</label>
-  <label>Bar <select id="bar"><option value="full">Full</option><option value="empty">Empty</option><option value="static">Static</option></select></label>
 </div>
 <div class="row" id="builder"></div>
 <div id="msg" role="status"></div>
@@ -99,7 +98,7 @@ Object.assign(PRESETS, {
   ds_blackboat: { label: "Bomber v Black Boat", attacker: "left", left: { unit: "bomber", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 100 }, right: { unit: "blackboat", army: "bm", co: "sasha", bg: "plain", stars: 1, hp: 100, hpAfter: 0 } },
   ds_blackbomb: { label: "Anti-air v Black Bomb", attacker: "left", left: { unit: "antiair", army: "os", co: "jake", bg: "plain", stars: 1, hp: 100, hpAfter: 100 }, right: { unit: "blackbomb", army: "yc", co: "grimm", bg: "plain", stars: 1, hp: 100, hpAfter: 0 } },
 });
-// Hidden HP (D44): these switch the setting on for the sides in `hide`
+// Hidden HP and hidden units (D44, D45): these switch the setting on for the sides in `hide`
 const V = (unit, army, co, hp, hpAfter, stars = 1) => ({ unit, army, co, bg: "plain", stars, hp, hpAfter });
 Object.assign(PRESETS, {
   sonja_inf_def: { label: "Sonja: 3 HP infantry attacked", hide: ["right"], attacker: "left", left: V("infantry", "os", "andy", 100, 90), right: V("infantry", "yc", "sonja", 30, 10) },
@@ -127,11 +126,11 @@ async function pixels(src) {
 const listed = fetch("../assets/manifest.json").then((r) => r.json()).then(({ files }) => Object.fromEntries(files.map((f) => [f, true]))).catch(() => ({}));
 let battle, battleName, plan, others = null, capture = null, t = 0, playing = false, ticket = 0;
 const SIDES = ["left", "right"];
-// The three views with hidden HP: the same battle normal, with static and blinking
+// The three views with a hidden side: the same battle normal, with its HP hidden and with the unit hidden
 function versions(b) {
   const hide = SIDES.filter((s) => $(`hide-${s}`).checked);
   if (!hide.length) return [b];
-  return [null, "static", "blink"].map((hidden) => ({ ...b, ...Object.fromEntries(hide.map((s) => [s, { ...b[s], co: "sonja", ...(hidden && { hidden, hiddenBar: $("bar").value }) }])) }));
+  return [null, "hp", "unit"].map((hidden) => ({ ...b, ...Object.fromEntries(hide.map((s) => [s, { ...b[s], co: "sonja", ...(hidden && { hidden }) }])) }));
 }
 async function setBattle(b, name, at = 0) {
   const mine = ++ticket; pause(); $("msg").textContent = "";
@@ -181,7 +180,7 @@ function play() {
   });
 }
 function hideFor(p) { if (p.hide) for (const s of SIDES) $(`hide-${s}`).checked = p.hide.includes(s); } // other presets leave the setting alone
-for (const id of ["hide-left", "hide-right", "bar"]) $(id).onchange = async () => { const going = playing; if (battle && await setBattle(battle, battleName, t) && going) play(); };
+for (const id of ["hide-left", "hide-right"]) $(id).onchange = async () => { const going = playing; if (battle && await setBattle(battle, battleName, t) && going) play(); };
 for (const [name, p] of Object.entries(PRESETS)) { const b = document.createElement("button"); b.textContent = p.label; b.dataset.name = name; b.onclick = () => { hideFor(p); setBattle(p, name); }; $("presets").append(b); }
 const options = (l) => l.map((v) => `<option>${v}</option>`).join("");
 $("builder").innerHTML = ["left", "right"].map((s) => `<fieldset><legend>${s === "left" ? "Left" : "Right"}</legend>
@@ -205,9 +204,8 @@ $("speed").value = ["0.25", "1", "2"].includes(q.get("speed")) ? q.get("speed") 
   const name = PRESETS[q.get("preset")] ? q.get("preset") : "inf_inf_hq";
   hideFor(PRESETS[name]);
   if (q.has("hidden")) for (const s of SIDES) $(`hide-${s}`).checked = q.get("hidden").split(",").includes(s);
-  if (["full", "empty", "static"].includes(q.get("bar"))) $("bar").value = q.get("bar");
   if (await setBattle(PRESETS[name], name) && q.has("f")) await show(Number(q.get("f")));
-  document.title = "READY " + (others ? "hidden HP" : $("diffn").textContent);
+  document.title = "READY " + (others ? "hidden" : $("diffn").textContent);
 })();
 </script>
 </body>
