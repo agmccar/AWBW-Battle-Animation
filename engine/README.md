@@ -109,4 +109,5 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 
 - `python3 tools/verify_scene.py` compares every frame with the cartridge (needs the captures). `tools/test_page.html` shows the difference.
 - `python3 tools/build_userscript.py` copies the engine into the userscript.
+- `python3 tools/make_gif.py` renders a battle to a GIF or MP4; `--help` has examples.
 - Keep page-specific code out. A new number needs its capture cited; a guess or a choice needs a `D` entry.

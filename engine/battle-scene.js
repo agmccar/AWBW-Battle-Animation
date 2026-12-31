@@ -1096,7 +1096,7 @@
   }
   // A worn video tape (D44) over what has been drawn of one half. Like noise() it depends on place and frame only. Whole pixels and rows, no blur.
   const TAPE = {
-    band: { every: 147, height: 11, speed: 1.5 }, // tracking band: rolls up from the bottom, px per frame; 114 frames to cross, then 33 without it
+    band: { every: 294, height: 11, speed: 0.75 }, // tracking band: rolls up from the bottom, px per frame; 228 frames to cross, then 66 without it
   };
   const GREYS = [40, 104, 168, 232];
   function chance(a, b, c) { // 0 to 1
