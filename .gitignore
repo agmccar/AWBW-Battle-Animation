@@ -17,3 +17,6 @@ scratch.md
 
 # --- The built sprite tester: contains the art ---
 sprite_tester/dist/
+
+# --- Private deployment notes ---
+sprite_tester/DEPLOY.md
