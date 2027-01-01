@@ -23,8 +23,8 @@ ROOT = Path(__file__).resolve().parent.parent
 ROM = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / "Advance Wars - Dual Strike (USA, Australia).nds"
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "assets"
 NEW_COS = "jake rachel sasha javier grimm kindle jugger koal vonbolt".split()
-# left, top, right, bottom from the origin, as in the ROM (facing left)
-BOXES = {"megatank": (-52, -56, 56, 64), "piperunner": (-40, -40, 27, 35), "stealth": (-57, -39, 64, 21), "blackbomb": (-53, -45, 75, 34),
+# left, top, right, bottom from the origin, as in the ROM (facing left). The Black Bomb has 6 px spare at each end, for drawings longer than DS's
+BOXES = {"megatank": (-52, -56, 56, 64), "piperunner": (-40, -40, 27, 35), "stealth": (-57, -39, 64, 21), "blackbomb": (-59, -45, 81, 34),
          "blackboat": (-52, -19, 94, 57), "carrier": (-127, -64, 120, 64)}
 FX_PALETTE, PIPE, PIPE_PALETTE = "119", "1e6", "1e7"
 

@@ -417,7 +417,7 @@
     megatank: { ds: true, main: "cannon", gun: true, gone: 12, hop: 1, heavy: true, aims: true, box: [108, 120] },
     piperunner: { ds: true, main: "rockets", indirect: true, gone: 12, hop: 0.5, aims: true, box: [67, 75] },
     stealth: { ds: true, main: "jet", air: true, gone: 104, hop: 1, aims: true, box: [121, 60, 0, 0] },
-    blackbomb: { ds: true, unarmed: true, air: true, gone: 104, hop: 1, aims: true, box: [128, 79, 0, 0] },
+    blackbomb: { ds: true, unarmed: true, air: true, gone: 104, hop: 1, aims: true, box: [140, 79, 6, 0] }, // 6 px spare at each end, for drawings longer than DS's
     blackboat: { ds: true, unarmed: true, sea: true, gone: 999, hop: 0.5, aims: true, beat: 10, level: 72, box: [146, 76] },
     carrier: { ds: true, main: "missiles", only: "air", indirect: true, sea: true, gone: 999, hop: 0.5, aims: true, beat: 10, level: 72, box: [247, 128], steady: true },
   };
@@ -446,7 +446,7 @@
   AIMS.megatank = onGround([-4, 36], [[64, 92], [32, 122], [28, 80], [80, 112], [52, 104]]);
   AIMS.piperunner = onGround([23, 53], [[60, 84], [42, 108], [40, 76], [74, 100], [56, 96]]);
   AIMS.stealth = inAir([-10, 41, 57], [[64, 78], [38, 66], [84, 86], [28, 84], [56, 72]]);
-  AIMS.blackbomb = inAir([-13, 30, 57], [[72, 70], [40, 54], [90, 88], [30, 80], [58, 68]]);
+  AIMS.blackbomb = inAir([-16, 30, 57], [[69, 70], [37, 54], [87, 88], [27, 80], [55, 68]]); // a drawing that fills all 140 px ends 1 px before the divider
   const SHIP_SPOTS = { blackboat: [-32, 72], carrier: [-133, 22] };
   // DS's firing places, from the picture's corner {0236a060, 0236a10e, 0236a318, each + 0x0e}, mirrored: a Mega Tank's five barrels and (the last of its six places) the port of its machine gun, the missiles under a Stealth, those on a Carrier's deck
   const DS_FIRE = { barrels: [[97, 21], [92, 23], [87, 25], [102, 51], [86, 58]], mg: [61, 19], wing: [[34, 45], [26, 53], [42, 45], [18, 53], [50, 45]], deck: [[127, 43], [123, 47], [119, 51], [129, 49], [125, 53]] };

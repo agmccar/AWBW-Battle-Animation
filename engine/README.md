@@ -95,7 +95,7 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `hud/strip_<army>_air_L`, `_R` | as `strip_` | HP strip of an aircraft, at the bottom |
 | `units/megatank_<army>`, `megatank_gun_` | 6 and 3 cells of 108×120 | still, barrel 1-5 firing; still, machine gun firing a b |
 | `units/piperunner_<army>` | 3 cells of 67×75 | still, recoil 1-2 |
-| `units/stealth_<army>`, `blackbomb_` | 121×60, 128×79 | |
+| `units/stealth_<army>`, `blackbomb_` | 121×60, 140×79 | `blackbomb_`: the DS drawing is 128 wide, with 6 spare at each end |
 | `units/blackboat_<army>`, `carrier_` | 146×76, 247×128 | hull |
 | `units/blackboat_waves_<army>`, `carrier_waves_` | 4 cells of the same size | the part at the waterline, drawn over the hull at the same place |
 | `fx/mega_flash`, `mega_mg`, `pipe_flash`, `pipe_shell` | see `CLIPS` | the Mega Tank's and Piperunner's weapons |
