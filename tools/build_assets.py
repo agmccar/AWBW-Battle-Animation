@@ -25,8 +25,7 @@ Everything is stored as it looks on the LEFT side of the screen; the renderer mi
   fx/...                     CLIPS below, and the explosions (boom, boom_air, shell, wreck)
   fx/mg.png                  16x16 cells: flash a b, casing a b c end, hit 1a 1b 2a 2b, speck (8x8)
   bg/<name>.png              128x164 (the camera slides by up to 9 px, and bounces by up to 4); bg/sky.png and bg/sea.png are 256x164 and repeat
-  hud/strip_<army>_air_L/R.png   the strip of an aircraft, at the bottom of the screen
-  hud/strip_<army>_L/R.png   the strip with a full bar and no face, for each side
+  hud/strip_<army>.png       the strip with a full bar and no face, 120x30: left, right, and an aircraft's (at the bottom of the screen) left, right
   face/<co>.png              the CO's eyes, 48x16
   hud/digits.png             HP numbers 0-10, 56x24 each
   hud/stars.png              DEF + 0-4 stars, 52x18 each (_L, _R)
@@ -410,21 +409,23 @@ def main():
         return h[:, :120].copy() if side == "L" else h[:, 120:][:, ::-1].copy()
     empty = half("p1_kill", 200, "R")
     # The strip without a face. Left and right differ by a few pixels at the corners, so both are kept (each as seen on the left).
-    for n, army in enumerate(("os", "bm", "ge", "yc", "bh"), 1):
-        for side in "LR":
+    strips = {army: np.zeros((30, 480, 4), np.uint8) for army in ("os", "bm", "ge", "yc", "bh")}  # four cells: left, right, aircraft left, aircraft right
+    for n, army in enumerate(strips, 1):
+        for k, side in enumerate("LR"):
             h = half(f"p3_own_{n}_08", 60, side)[:30]
             h[24:, 60:] = 0
             h[8:24, :48, :3] = 255
-            save(h, f"hud/strip_{army}_{side}.png")
-    # An aircraft's strip is at the bottom, from row 130
+            strips[army][:, k * 120:][:, :120] = h
+    # An aircraft's strip is at the bottom, from row 130. It is 28 px high, so the last 2 rows of its cells stay empty
     for army, name, right in (("os", "p4_look_bcopter_1_2", "p4_look_bcopter_5_1"), ("bm", "p5_bcopter2_recon_2", "p4_look_bcopter_1_2"), ("ge", "p4_look_bcopter_3_4", "p5_mdtank2_bcopter_2"),
                               ("yc", "p5_bcopter2_mech_4", "p4_look_bcopter_3_4"), ("bh", "p4_look_bcopter_5_1", "p5_mdtank2_bcopter_4")):
-        for side, cap_ in (("L", name), ("R", right)):
+        for k, (side, cap_) in enumerate((("L", name), ("R", right)), 2):
             h = cap(cap_).layer(60, 1)[130:158]
             h = h[:, :120].copy() if side == "L" else h[:, 120:][:, ::-1].copy()
             h[:6, 60:] = 0                       # the number
             h[6:22, :48, :3] = 255               # the face
-            save(h, f"hud/strip_{army}_air_{side}.png")
+            strips[army][:28, k * 120:][:, :120] = h
+        save(strips[army], f"hud/strip_{army}.png")
     # Faces, by the game's CO number. They are the same whatever the army's colour.
     for n, co in enumerate("andy max olaf sami grit kanbei sonja eagle drake sturm flak lash adder hawke hachi colin jess sensei".split(), 1):
         name = f"p2_co_{n}_{n + 1}" if n % 2 else f"p2_co_{n - 1}_{n}"

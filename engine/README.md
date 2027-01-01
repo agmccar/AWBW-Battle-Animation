@@ -40,7 +40,7 @@ else BattleScene.play(canvas.getContext("2d"), BattleScene.plan(battle), art, { 
 ## Art
 
 Only the five AW2 armies (`os bm ge yc bh`) and `unknown` need art. The other 15 (`rf gs bd ab js ci pc tg pl ar wn aa ne sc uw`) can have their own, one
-picture at a time: any they lack is drawn as `unknown` (D17), Orange Star's pictures in plain black (cities and HQs in grey), which `../tools/unknown_army.py` makes. Add `units/tank_rf`, `bg/city_rf` or `hud/strip_rf_L` with the size and cells listed
+picture at a time: any they lack is drawn as `unknown` (D17), Orange Star's pictures in plain black (cities and HQs in grey), which `../tools/unknown_army.py` makes. Add `units/tank_rf`, `bg/city_rf` or `hud/strip_rf` with the size and cells listed
 below, and it is used; no code changes. Muzzle flashes appear where Orange Star's guns are; see Offsets for art with its guns elsewhere. A unit
 spread over several pictures (`tank_`, `tank_gun_`, `tank_gun_..._up`) changes colours between battles until all of them are there. The same
 goes for a city's `_b` view and the `_rain` and `_snow` backgrounds.
@@ -95,7 +95,6 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `fx/torpedo`, `cruise`, `cruise_back`, `cruise_front`, `cruiser_gun`, `broadside`, `broadside_smoke` | see `CLIPS` | ships' weapons |
 | `fx/splash_L`, `_R`, `splash_shell_L`, `_R` | 7 cells of 64×64 | water thrown up on each side; yellow from shells and rockets |
 | `bg/sky`, `bg/sea` | 256×164 | behind every aircraft and every ship, whatever the terrain; repeats sideways |
-| `hud/strip_<army>_air_L`, `_R` | as `strip_` | HP strip of an aircraft, at the bottom |
 | `units/megatank_<army>`, `megatank_gun_` | 6 and 3 cells of 108×120 | still, barrel 1-5 firing; still, machine gun firing a b |
 | `units/piperunner_<army>` | 3 cells of 67×75 | still, recoil 1-2 |
 | `units/stealth_<army>`, `blackbomb_` | 121×60, 140×79 | `blackbomb_`: the DS drawing is 128 wide, with 6 spare at each end |
@@ -116,7 +115,7 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `bg/<name>_rain`, `bg/<name>_snow` | 128×164 | every background in weather |
 | `fx/mg` | 11 cells of 16×16 | flash a b, casing a b c end, hit 1a 1b 2a 2b, speck (8×8) |
 | `bg/<name>` | 128×164 | `plain`, `road`, each also with `_sea`, `_mountain`, `_city` (and `plain_road`); `wood`, `river`, `mountain`, `bridge`, `shoal`, `airport`, `port`, `base`, `silo`; `hq_<army>`; `city_<army>` and `city_neutral`, each also with `_b` (both units on a city) |
-| `hud/strip_<army>_L`, `_R` | 120×30 | HP strip with a full bar, for each side, both drawn as on the left |
+| `hud/strip_<army>` | 4 cells of 120×30 | HP strips with a full bar: left, right, aircraft left, aircraft right, all drawn as on the left |
 | `face/<co>` | 48×16 | the CO's eyes; optional |
 | `hud/bar_empty` | the bar | the bar when empty |
 | `hud/digits` | 11 cells of 56×24 | numbers 0-10 |

@@ -1246,14 +1246,15 @@
   }
 
   // Face, bar, number and stars. The strip and bar are mirrored on the right; the number and stars are not. The bar loses 1 px per 2 HP.
-  const stripOf = (s, L) => `hud/strip_${codeOf(s.army)}${s.air ? "_air" : ""}_${L}`;
+  // An army's strips are one sheet: left, right, aircraft left, aircraft right. Left and right differ by a few pixels at the corners.
+  const stripOf = (s) => `hud/strip_${codeOf(s.army)}`;
   function drawStrip(px, s, art, t) {
     const off = slide(t);
     if (off >= 119) return;
     const cover = coverOf(s, t), hp = s.hidden && !cover ? 0 : hpAt(s, t - 1), right = s.name === "right", dir = right ? off : -off;
     const L = right ? "R" : "L", at = s.air ? { strip: 130, face: 136, bar: 145, digits: 112, stars: 118 } : { strip: 0, face: 8, bar: 9, digits: 24, stars: 30 }; // an aircraft's strip is at the bottom
-    const strip = picture(art, stripOf(s, L)), face = art[`face/${s.co}`];
-    if (strip) blit(px, s.name, strip, 0, 0, strip.width, strip.height, -off, at.strip);
+    const strip = picture(art, stripOf(s)), face = art[`face/${s.co}`];
+    if (strip) blit(px, s.name, strip, ((s.air ? 2 : 0) + (right ? 1 : 0)) * 120, 0, 120, 30, -off, at.strip);
     if (face) blit(px, s.name, face, 0, 0, face.width, face.height, -off, at.face); // D10
     const bar = art["hud/bar_empty"], gone = 50 - Math.floor(hp / 2);
     if (bar && cover) (cover === "unit" ? snow : tapeBar)(px, s.name, t, 53 - off, at.bar, bar.width, bar.height);
@@ -1296,7 +1297,7 @@
     const out = new Set(["hud/bar_empty", "hud/digits", "hud/stars_L", "hud/stars_R"]);
     const p = plan(b), bgs = pictures(b);
     [p.left, p.right].forEach((s, i) => {
-      out.add(stripOf(s, "LR"[i]));
+      out.add(stripOf(s));
       if (s.co && s.co !== "none") out.add(`face/${s.co}`);
       if (s.hidden === "unit") return out.add("hud/no_signal");
       if (s.hidden && s.hpAfter <= 0) out.add("hud/no_signal"); // D46

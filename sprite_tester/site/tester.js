@@ -152,7 +152,7 @@
         // Nobody shoots back: the attacker can't have lost anything
         if (!next[b.attacker === "left" ? "right" : "left"].shooters && attacker.hpAfter < attacker.hp) {
           attacker.hpAfter = attacker.hp; next = S.plan(b);
-          note = `${units[defender.unit]} does not fire back in this battle. The attacker does not lose HP.`;
+          note = `Defending ${units[defender.unit]} does not return fire in this battle. Attacking ${units[attacker.unit]} does not lose HP.`;
         }
       }
     } catch (e) { why = `${e.message}. Reload the page to try again.`; next = null; }
