@@ -46,7 +46,6 @@ CELLS = {
     "units/rockets_crew_*": (["crew"], "The soldier next to rockets that attack. Black Hole has no soldier here"),
     "units/missiles_*": (["still", "launch", "after"], "The vehicle is darker in the launch cell"),
     "units/bcopter_*": (["copter", "rotor", "firing"], "The rotor cell is drawn on top of the copter"),
-    "units/bcopter_*_up": (["firing"], "Fires its machine gun at an aircraft"),
     "units/fighter_*": (["with missiles", "without missiles", "propeller"], "The propeller cell is drawn on top of the fighter. Only Yellow Comet uses it"),
     "units/bomber_*": (["bomber"], ""),
     "units/tcopter_*": (steps("rotor", 2), "Each cell shows the full copter. The rotor position is different"),

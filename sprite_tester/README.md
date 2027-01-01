@@ -25,7 +25,7 @@ for a site of its own or a subfolder.
 |---|---|
 | `build.py` | copies pages, engine and art, makes the zips, the downloads page and the art guide |
 | `sheets.py` | what each cell of each image shows, and the names of armies and units. The build stops if an image isn't in it |
-| `templates.py` | writes the Aseprite templates for the armies without art |
+| `templates.py` | writes the Aseprite templates for the sheets an army does not have yet |
 | `site/about.html` | the About page and art guide, with the handle, the note on sending sprites and a place for the repository's address |
 | `site/tester.js` | the tester page |
 | `site/sprites.js` | the artist's files: checking, storing, zipping |

@@ -78,7 +78,6 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `units/rockets_<army>` | 3 cells of 64×64 | still, blackened by the launch, after it |
 | `units/missiles_<army>` | 3 cells of 64×64 | the same as `rockets_` |
 | `units/bcopter_<army>` | 3 cells of 72×72 | copter, turning rotor (drawn over it), firing the machine gun |
-| `units/bcopter_<army>_up` | 72×72 | firing the machine gun at an aircraft |
 | `units/fighter_<army>` | 3 cells of 68×64 | with missiles, without, propeller (Yellow Comet only, drawn over it) |
 | `units/bomber_<army>` | 128×128 | |
 | `units/tcopter_<army>` | 2 cells of 128×104 | the rotor in its two positions |

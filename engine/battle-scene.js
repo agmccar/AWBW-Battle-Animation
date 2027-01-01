@@ -880,7 +880,7 @@
   // The sheet on screen while the effect shows
   function sheetWith(s, effect) {
     if (!s.vehicle) return turnsGun(s.unit, s.aim) ? aimSheet(s) : unitSheet(s);
-    if (s.sea || s.air) return `units/${s.unit}${s.dived ? "_dive" : ""}_${codeOf(s.army)}${s.unit === "bcopter" && s.aim === "up" ? "_up" : ""}`;
+    if (s.sea || s.air) return `units/${s.unit}${s.dived ? "_dive" : ""}_${codeOf(s.army)}`;
     return vehicleSheet(s) + (s.aim === "up" && !s.vehicle.ds && effect !== "dust" ? "_up" : "");
   }
   const isOffset = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger);
@@ -1063,7 +1063,7 @@
 
   // Bombers and transport copters, or up to five fighters or copters
   function aircraft(s, t, out, move) {
-    const nation = measuredAs(s.army), sheet = `units/${s.unit}_${codeOf(s.army)}`, [w, h, bx, by] = s.vehicle.box, gun = s.weapon === "copter_gun", raised = s.aim === "up";
+    const nation = measuredAs(s.army), sheet = `units/${s.unit}_${codeOf(s.army)}`, [w, h, bx, by] = s.vehicle.box, gun = s.weapon === "copter_gun", raised = s.aim === "up"; // raised: only for the flash
     s.spots.forEach(([, y0], f) => {
       const { x, y: level, pale, lost } = s.placeOf(f, t), y = level + hopAt(s, t); // lost: when it explodes
       if (t >= lost + s.vehicle.gone) return;
@@ -1072,7 +1072,7 @@
       if (s.unit === "bomber" || s.vehicle.ds) return put(sheet, 0);
       const firing = gun && u >= 0 && u < 56 && u % 8 < 4;
       const jet = s.unit === "fighter";
-      put(firing && raised ? `${sheet}_up` : sheet, jet ? (u >= 0 ? 1 : 0) : firing && !raised ? 2 : 0);
+      put(sheet, jet ? (u >= 0 ? 1 : 0) : firing ? 2 : 0);
       // The rotor (or the propeller of a Yellow Comet fighter) turns for 2 frames of every 4. That starts again at certain moments around a shot; the idle rhythm depends on when the
       // recording began, like the blinking of explosions (D20): battle.rotor starts it a frame later, for comparing with recordings [p5_hp_bcopter_N] [p4_bcopter6_tank9]
       let from = s.rotor ? 1 : 0;
@@ -1279,7 +1279,7 @@
       if (s.sea) for (const part of s.dived ? ["_dive"] : ["", "_waves"]) out.add(`units/${s.unit}${part}_${codeOf(s.army)}`);
       else if (s.air) {
         out.add(`units/${s.unit}_${codeOf(s.army)}`);
-        if (s.weapon === "copter_gun") { out.add("fx/tank_mg"); if (s.aim === "up") out.add(`units/${s.unit}_${codeOf(s.army)}_up`); }
+        if (s.weapon === "copter_gun") out.add("fx/tank_mg");
       } else if (s.vehicle) {
         out.add(vehicleSheet(s));
         if (s.vehicle.crew && s.attacking && measuredAs(s.army) !== "bh") out.add(`units/${s.unit}_crew_${codeOf(s.army)}`);

@@ -3,15 +3,16 @@
 
 Usage: python3 sprite_tester/build.py          needs ../assets (tools/build_assets.py, then tools/extract_ds.py), ../../power_animation/assets and Pillow
 
-dist/ is deleted and made again each time.
+dist/ is deleted and made again each time. This project's images are copied without the metadata an editor adds (see clean); assets/ isn't changed.
 
 dist/art/ is also the Remote URL of both userscripts, battle and power animation: their folders have different names, and manifest.json holds both
-scripts' entries (this one reads "files", the other one "families").
+scripts' entries (this one reads "files", the other one "families"). "files" is made here from the images in assets/, so art added by hand is in it.
 """
 import html
 import json
 import re
 import shutil
+import struct
 import sys
 import zipfile
 from pathlib import Path
@@ -28,6 +29,9 @@ OFFSETS = ROOT / "engine" / "offsets.json"  # where custom art has its guns; too
 POWER = ROOT.parent / "power_animation" / "assets"
 POWER_FILES = ("bursts/*.png", "overlays/*.png", "sfx/*.ogg", "banner/**/*.png")  # what its script loads
 ARMY = re.compile(r"_(%s)(?=_|$)" % "|".join(sheets.ARMIES))
+# PNG chunks that don't hold pixels: text, Exif, times, resolution, background color, color profile. The game's own sheets have none of these.
+METADATA = {b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME", b"pHYs", b"bKGD", b"iCCP", b"sRGB", b"gAMA", b"cHRM"}
+NO_SHEET = {"units/artillery_crew_bh", "units/rockets_crew_bh"}  # Black Hole has no soldier next to these, so they are not missing
 esc = html.escape
 
 
@@ -62,6 +66,16 @@ def read_art():
     return names, kinds
 
 
+def clean(path):
+    """a PNG's bytes without METADATA; everything else is kept byte for byte, so the pixels are the same"""
+    data = path.read_bytes(); out, at = data[:8], 8
+    while at < len(data):
+        size, kind = struct.unpack(">I4s", data[at:at + 8]); end = at + size + 12  # length, name and checksum are 4 bytes each
+        if kind not in METADATA: out += data[at:end]
+        at = end
+    return out
+
+
 def pack(file, members):
     """members: name in the zip -> its bytes"""
     with zipfile.ZipFile(DIST / "packs" / f"{file}.zip", "w", zipfile.ZIP_DEFLATED) as z:
@@ -70,11 +84,11 @@ def pack(file, members):
             z.writestr(info, data, zipfile.ZIP_DEFLATED)
 
 
-def pngs(names): return {n + ".png": (ART / (n + ".png")).read_bytes() for n in names}
+def pngs(names): return {n + ".png": clean(ART / (n + ".png")) for n in names}
 
 
-def pack_link(file, label):
-    return f'<a href="packs/{file}.zip" download>{esc(label)}</a> ({(DIST / "packs" / (file + ".zip")).stat().st_size / 1024:.0f} KB)'
+def pack_link(file, label, count=""):
+    return f'<a href="packs/{file}.zip" download>{esc(label)}</a> ({count}{(DIST / "packs" / (file + ".zip")).stat().st_size / 1024:.0f} KB)'
 
 
 def downloads(names, kinds):
@@ -82,9 +96,13 @@ def downloads(names, kinds):
     pack("everything", {**pngs(names), "offsets.json": OFFSETS.read_bytes()})
     for a in armies: pack("army_" + a, pngs(n for n in names if split(n)[1] == a))
     for u in sheets.UNITS: pack("unit_" + u, pngs(n for n in names if unit_of(n) == u))
-    new = [a for a in sheets.ARMIES if a not in armies]
     blank = {n: template(ART / (n + ".png"), kinds[split(n)[0]]["cells"]) for n in names if split(n)[1] == "os"}
-    for a in new: pack("template_" + a, {split(n)[0].replace("*", a) + ".aseprite": data for n, data in blank.items()})
+    todo = {a: {name: data for n, data in blank.items() if (name := split(n)[0].replace("*", a)) not in {*names, *NO_SHEET}} for a in sheets.ARMIES}  # sheets not drawn yet
+    todo = {a: t for a, t in todo.items() if t}
+    for a, t in todo.items(): pack("template_" + a, {name + ".aseprite": data for name, data in t.items()})
+
+    def done(a): return f"{len(blank) - len(todo[a])} of {len(blank)} sheets, " if a in todo else ""
+    def left(a): return f"{len(todo[a])} sheet{'s' if len(todo[a]) > 1 else ''}, "
 
     def table(group):
         rows = "".join(f'<tr><td><a href="art/{n}.png" download>{n.split("/")[1]}.png</a></td><td>{kinds[split(n)[0]]["w"]}x{kinds[split(n)[0]]["h"]}</td>'
@@ -100,9 +118,9 @@ def downloads(names, kinds):
     listed = sum(len(g) for _, g in groups) + sum(unit_of(n) in sheets.UNITS for n in names)
     if listed != len(names): sys.exit(f"The downloads page would list {listed} of {len(names)} images")
     return {"COUNT": str(len(names)), "PACK_ALL": pack_link("everything", "All images"),
-            "PACK_ARMIES": "".join(f"<li>{pack_link('army_' + a, sheets.ARMIES[a])}</li>\n" for a in armies),
+            "PACK_ARMIES": "".join(f"<li>{pack_link('army_' + a, sheets.ARMIES[a], done(a))}</li>\n" for a in armies),
             "PACK_UNITS": "".join(f"<li>{pack_link('unit_' + u, label)}</li>\n" for u, label in sheets.UNITS.items()),
-            "PACK_TEMPLATES": "".join(f"<li>{pack_link('template_' + a, sheets.ARMIES[a])}</li>\n" for a in new),
+            "PACK_TEMPLATES": "".join(f"<li>{pack_link('template_' + a, sheets.ARMIES[a], left(a))}</li>\n" for a in todo),
             "UNIT_SHEETS": units, "OTHER_SHEETS": "".join(section(t, g) for t, g in groups)}
 
 
@@ -119,7 +137,7 @@ def guide(kinds):
     return rows
 
 
-def power_art():
+def power_art(names):
     """Adds the power animation script's art to art/, and writes the manifest for both scripts."""
     for pattern in POWER_FILES:
         found = sorted(POWER.glob(pattern))
@@ -128,7 +146,7 @@ def power_art():
             to = DIST / "art" / p.relative_to(POWER)
             if to.exists(): sys.exit(f"Both scripts have a file {p.relative_to(POWER)}")
             to.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(p, to)
-    battle, power = (json.loads((folder / "manifest.json").read_text()) for folder in (ART, POWER))
+    battle, power = {"files": names}, json.loads((POWER / "manifest.json").read_text())
     if battle.keys() & power.keys(): sys.exit(f"Both manifests have {battle.keys() & power.keys()}")
     (DIST / "art" / "manifest.json").write_text(json.dumps({**power, **battle}, separators=(",", ":")))
 
@@ -138,8 +156,8 @@ def main():
     shutil.rmtree(DIST, ignore_errors=True)
     (DIST / "packs").mkdir(parents=True)
     for n in names:
-        to = DIST / "art" / (n + ".png"); to.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(ART / (n + ".png"), to)
-    power_art()
+        to = DIST / "art" / (n + ".png"); to.parent.mkdir(parents=True, exist_ok=True); to.write_bytes(clean(ART / (n + ".png")))
+    power_art(names)
     shutil.copyfile(OFFSETS, DIST / "art" / "offsets.json")
     shutil.copyfile(ROOT / "engine" / "battle-scene.js", DIST / "battle-scene.js")
     (DIST / "sheets.json").write_text(json.dumps({"armies": sheets.ARMIES, "units": sheets.UNITS, "kinds": kinds, "files": names}, separators=(",", ":")))

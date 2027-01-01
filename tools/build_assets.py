@@ -17,7 +17,7 @@ Everything is stored as it looks on the LEFT side of the screen; the renderer mi
   units/rockets_<army>.png   still, blackened by the launch, after it; missiles_<army>.png the same
   units/apc_<army>.png       still, 64x72 with the hull at (0, 8)
   units/artillery_<army>.png the same: still, firing 1-7; artillery_crew_, rockets_crew_<army>.png is the soldier beside them, 32x32
-  units/bcopter_<army>.png   72x72 with the body at (0, 6): body, moving rotor (drawn over it every other 2 frames), body firing; ..._up.png firing at aircraft and mountains
+  units/bcopter_<army>.png   72x72 with the body at (0, 6): body, moving rotor (drawn over it every other 2 frames), body firing
   units/fighter_<army>.png   68x64: with missiles, without, propeller (Yellow Comet only);  bomber_<army>.png 128x128;  tcopter_<army>.png 128x104 with the body at (48, 8), rotor in two positions
   units/<ship>_<army>.png    a ship without its waves, 128x96 from (-33, 24): battleship still, firing 1-5; cruiser still, rack open 1-5, closed after 1-5 shots, gun firing; lander; sub
   units/<ship>_waves_<army>.png  the waves around it, 128x32, four pictures;  units/sub_dive_<army>.png a submerged sub, 64x64, four pictures
@@ -244,12 +244,9 @@ def main():
 
     # Aircraft. Copters: the first in line; its rotor turns for 2 frames of every 4. Where each one hovers: AIR_FORMATION in the engine.
     copter = lambda name, at, t, parts, side="L": cap(name).aircraft(t, side, at, (72, 72, 0, 6), parts)
-    for n, (army, down, up, at) in enumerate((("os", "p1_bcopter_inf", "p4_bcopter0_bcopter0", (39, 19)), ("bm", "p5_bcopter2_recon_2", "p5_hp_bcopter_80", (39, 19)),
-                                              ("ge", "p5_bcopter2_apc_3", "p5_hp_bcopter_60", (31, 28)), ("yc", "p5_bcopter2_mech_4", "p5_hp_bcopter_40", (3, 59)),
-                                              ("bh", "p5_bcopter2_recon_5", "p5_hp_bcopter_20", (8, 28)))):
+    for army, down in (("os", "p1_bcopter_inf"), ("bm", "p5_bcopter2_recon_2"), ("ge", "p5_bcopter2_apc_3"), ("yc", "p5_bcopter2_mech_4"), ("bh", "p5_bcopter2_recon_5")):
         turning = next(t for t in range(56, 64) if any(s["tile"] == 0x90 and (s["x"], s["y"]) == (39, 17) for s in decode_oam(cap(down).oam[cap(down).t0 + t])))
         save(np.hstack([copter(down, (39, 17), 60, (0,)), copter(down, (39, 17), turning, (0x80, 0x88, 0x90)), copter(down, (39, 19), 81, (0x40,))]), f"units/bcopter_{army}.png")
-        save(copter(up, at, 81, (0x40,)), f"units/bcopter_{army}_up.png")
     for army, name, y in (("os", "p4_fighter9_fighter9", 0), ("bm", "p5_hp_fighter_80", 0), ("ge", "p5_hp_fighter_60", 1), ("yc", "p5_hp_fighter_40", 2), ("bh", "p5_hp_fighter_20", 3)):
         x, y0, y1, late = ((39, 17, 19, 0), (31, 26, 28, 0), (3, 59, 59, 0), (8, 28, 28, 0))[y]
         save(np.hstack([cap(name).aircraft(58, "L", (x, y0), (68, 64, 0, 0), (0,)), cap(name).aircraft(90, "L", (x, y1), (68, 64, 0, 0), (0x40,)),
