@@ -210,7 +210,7 @@
         return make("tr", {}, make("td", {}, EFFECTS[key]), make("td", {}, inputs[0]), make("td", {}, inputs[1]), make("td", {}, go, " ", reset),
           make("td", {}, !now ? "Not in this battle." : lacks ? `Add ${now.sheet.split("/")[1]}.png first. The placeholder does not use these numbers.` : ""));
       });
-      return make("div", {}, make("h3", {}, entry), effects.length ? make("table", {}, make("tr", {}, ...["Effect", "x", "y", "", ""].map((h) => make("th", {}, h))), ...rows) : make("p", {}, "This unit has no effects to move."));
+      return make("div", {}, make("h4", {}, entry), effects.length ? make("table", {}, make("tr", {}, ...["Effect", "x", "y", "", ""].map((h) => make("th", {}, h))), ...rows) : make("p", {}, "This unit has no effects to move."));
     }));
   }
 
