@@ -25,7 +25,7 @@ from templates import template  # noqa: E402
 
 ROOT, SITE, DIST = HERE.parent, HERE / "site", HERE / "dist"
 ART = ROOT / "assets"
-OFFSETS = ROOT / "engine" / "offsets.json"  # where custom art has its guns; tools/merge_offsets.py adds to it
+SETTINGS = ROOT / "engine" / "armies.json"  # what an army has of its own: effect positions, rocket; tools/merge_armies.py adds to it
 POWER = ROOT.parent / "power_animation" / "assets"
 POWER_FILES = ("bursts/*.png", "overlays/*.png", "sfx/*.ogg", "banner/**/*.png")  # what its script loads
 ARMY = re.compile(r"_(%s)(?=_|$)" % "|".join(sheets.ARMIES))
@@ -55,9 +55,16 @@ def read_art():
         if not about: wrong.append(f"{name}: not in sheets.py"); continue
         labels, note = about
         if w % len(labels): wrong.append(f"{name}: {w} px don't divide into {len(labels)} cells")
-        k = {"w": w, "h": h, "cells": labels, "note": note}
-        if kinds.setdefault(kind, k) != k: wrong.append(f"{name}: {w}x{h}, but another army's is {kinds[kind]['w']}x{kinds[kind]['h']}")
+        k = {"w": w, "h": h, "cells": labels, "note": note, **({"optional": True} if kind in sheets.OPTIONAL else {})}
+        if kinds.setdefault(kind, k) != k: wrong.append(f"{name}: {w}x{h}, but it has to be {kinds[kind]['w']}x{kinds[kind]['h']}, like the others")
+        for optional, like in sheets.OPTIONAL.items():  # described even if no army has one. `like` comes first in the folder
+            if like == kind: labels, note = sheets.describe(optional); kinds[optional] = {"w": w, "h": h, "cells": labels, "note": note, "optional": True}
         names.append(name)
+    rocket = kinds.get("fx/rocket")
+    wrong += [f"{n}: {kinds[n]['w']}x{kinds[n]['h']}, but it has to be {rocket['w']}x{rocket['h']}, like fx/rocket" for n in names
+              if rocket and n.startswith("fx/rocket_") and split(n)[1] is None and (kinds[n]["w"], kinds[n]["h"]) != (rocket["w"], rocket["h"])]
+    wrong += [f"{SETTINGS.name} gives {a} the rocket {own['rocket']}, but there is no fx/{own['rocket']}.png in assets/" for a, own in json.loads(SETTINGS.read_text()).items()
+              if "rocket" in own and f"fx/{own['rocket']}" not in names]
     wrong += [f"sheets.py has {k}, which isn't in assets/" for k in sheets.CELLS if k not in kinds]
     stems = [n.split("/")[1] for n in names]
     wrong += [f"two images are called {s}" for s in {s for s in stems if stems.count(s) > 1}]
@@ -93,16 +100,20 @@ def pack_link(file, label, count=""):
 
 def downloads(names, kinds):
     armies = [a for a in sheets.ARMIES if any(split(n)[1] == a for n in names)]
-    pack("everything", {**pngs(names), "offsets.json": OFFSETS.read_bytes()})
+    pack("everything", {**pngs(names), "armies.json": SETTINGS.read_bytes()})
     for a in armies: pack("army_" + a, pngs(n for n in names if split(n)[1] == a))
     for u in sheets.UNITS: pack("unit_" + u, pngs(n for n in names if unit_of(n) == u))
-    blank = {n: template(ART / (n + ".png"), kinds[split(n)[0]]["cells"]) for n in names if split(n)[1] == "os"}
+    blank = {n: template(ART / (n + ".png"), kinds[split(n)[0]]["cells"]) for n in names if split(n)[1] == "os" and split(n)[0] not in sheets.OPTIONAL}
     todo = {a: {name: data for n, data in blank.items() if (name := split(n)[0].replace("*", a)) not in {*names, *NO_SHEET}} for a in sheets.ARMIES}  # sheets not drawn yet
-    todo = {a: t for a, t in todo.items() if t}
-    for a, t in todo.items(): pack("template_" + a, {name + ".aseprite": data for name, data in t.items()})
+    extra = {a: {name: template(ART / (like + ".png"), kinds[kind]["cells"]) for kind, like in sheets.OPTIONAL.items() if (name := kind.replace("*", a)) not in names}
+             for a in sheets.ARMIES if a not in (*sheets.CARTRIDGE, "unknown")}  # optional ones, which aren't counted
+    templates = [a for a in sheets.ARMIES if todo[a] or extra.get(a)]
+    for a in templates: pack("template_" + a, {name + ".aseprite": data for name, data in {**todo[a], **extra.get(a, {})}.items()})
 
-    def done(a): return f"{len(blank) - len(todo[a])} of {len(blank)} sheets, " if a in todo else ""
-    def left(a): return f"{len(todo[a])} sheet{'s' if len(todo[a]) > 1 else ''}, "
+    def done(a): return f"{len(blank) - len(todo[a])} of {len(blank)} sheets, " if todo[a] else ""
+    def left(a):
+        n = len(todo[a])
+        return " and ".join(([f"{n} sheet{'s' if n > 1 else ''}"] if n else []) + (["the optional rocket"] if extra.get(a) else [])) + ", "
 
     def table(group):
         rows = "".join(f'<tr><td><a href="art/{n}.png" download>{n.split("/")[1]}.png</a></td><td>{kinds[split(n)[0]]["w"]}x{kinds[split(n)[0]]["h"]}</td>'
@@ -120,7 +131,7 @@ def downloads(names, kinds):
     return {"COUNT": str(len(names)), "PACK_ALL": pack_link("everything", "All images"),
             "PACK_ARMIES": "".join(f"<li>{pack_link('army_' + a, sheets.ARMIES[a], done(a))}</li>\n" for a in armies),
             "PACK_UNITS": "".join(f"<li>{pack_link('unit_' + u, label)}</li>\n" for u, label in sheets.UNITS.items()),
-            "PACK_TEMPLATES": "".join(f"<li>{pack_link('template_' + a, sheets.ARMIES[a], left(a))}</li>\n" for a in todo),
+            "PACK_TEMPLATES": "".join(f"<li>{pack_link('template_' + a, sheets.ARMIES[a], left(a))}</li>\n" for a in templates),
             "UNIT_SHEETS": units, "OTHER_SHEETS": "".join(section(t, g) for t, g in groups)}
 
 
@@ -158,7 +169,7 @@ def main():
     for n in names:
         to = DIST / "art" / (n + ".png"); to.parent.mkdir(parents=True, exist_ok=True); to.write_bytes(clean(ART / (n + ".png")))
     power_art(names)
-    shutil.copyfile(OFFSETS, DIST / "art" / "offsets.json")
+    shutil.copyfile(SETTINGS, DIST / "art" / "armies.json")
     shutil.copyfile(ROOT / "engine" / "battle-scene.js", DIST / "battle-scene.js")
     (DIST / "sheets.json").write_text(json.dumps({"armies": sheets.ARMIES, "units": sheets.UNITS, "kinds": kinds, "files": names}, separators=(",", ":")))
     fill = {**downloads(names, kinds), "GUIDE": guide(kinds), "ARMIES": ", ".join(f"<b>{a}</b> {esc(n)}" for a, n in sheets.ARMIES.items() if a != "unknown")}

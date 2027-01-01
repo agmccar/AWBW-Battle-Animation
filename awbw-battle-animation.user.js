@@ -213,10 +213,12 @@
  *   D46 A unit with hidden HP that is destroyed (author, 2026-12-31): the tape, with everybody standing, gives way to D45's "no signal" at frame 200, and from
  *       frame 240 its half is shown clearly, with an empty bar, a 0 and whatever is left of the real scene. The frames are the same for every unit, so
  *       one that is hit late (by artillery, say) or goes down slowly (a bomber, a ship) is still seen for a while.
- *   D47 Effect offsets, for custom art (author, 2026-12-31): art.offsets moves what comes from a unit's own weapons, and its dust, by whole pixels. The cartridge has
+ *   D47 Effect offsets, for custom art (author, 2026-12-31): an army's offsets in art.armies move what comes from a unit's own weapons, and its dust, by whole pixels. The cartridge has
  *       places per nation too, for its own five (MUZZLE, VEHICLE_MUZZLE, ...); offsets are added to those. Any army can have them. They count only
  *       while the army's own sheet is on screen: the "unknown" one has its guns where Orange Star's are. What happens on the enemy's half never moves.
  *       A rocket or shell ends at the same frame as ever, so one moved far back can vanish sooner before the middle line.
+ *   D48 A mech's rocket has three drawings on the cartridge (ROCKET). Any army can have another (author, 2027-01-01): the one its "rocket" in art.armies names, or
+ *       else its own fx/rocket_<army>. Without either the 15 armies AW2 doesn't have fire Orange Star's, never a black one (D17). See rocketFor().
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -255,6 +257,16 @@
   const AW2_ARMIES = new Set(["os", "bm", "ge", "yc", "bh"]), OTHER_ARMIES = Object.values(ARMY_NAMES).filter((a) => !AW2_ARMIES.has(a));
   const codeOf = (army) => (AW2_ARMIES.has(army) || OTHER_ARMIES.includes(army) ? army : "unknown");  // whose name a picture carries
   const measuredAs = (army) => (AW2_ARMIES.has(army) ? army : "os");                                  // whose muzzle places and small habits it has
+  // A mech's rocket: slim for Orange Star and Yellow Comet, with a round head for the others. [p1_mech_tank] [p5_high_mech1_N] [p5_river_mech1_N], N = army. D48
+  const ROCKET = { bm: "rocket_round", ge: "rocket_large", bh: "rocket_large" };
+  // art.armies, what an army has of its own (armies.json): { rf: { rocket: "rocket_large", offsets: { tank: { cannon: [x, y] } } }, ... }. Everything is optional.
+  const tweaksOf = (army, art) => (art.armies && art.armies[army]) || {};
+  const isRocket = (name) => typeof name === "string" && /^rocket(_[a-z0-9]+)?$/.test(name);
+  // The drawing of an army's rocket: the one that is set, its own, the cartridge's, or the slim one; the first there is. Without art: the cartridge's
+  function rocketFor(army, art = {}) {
+    const has = (name) => !!art["fx/" + name], usual = ROCKET[army] || "rocket";
+    return [tweaksOf(army, art).rocket, `rocket_${army}`].find((name) => isRocket(name) && has(name)) || (has(usual) || !has("rocket") ? usual : "rocket");
+  }
   const BORROWS = new RegExp(`_(?:${OTHER_ARMIES.join("|")})(?=_|$)`);
   const pictureName = (art, name) => (art[name] ? name : name.replace(BORROWS, "_unknown"));     // "units/tank_rf" -> "units/tank_unknown" if there is no tank_rf
   const picture = (art, name) => art[pictureName(art, name)];
@@ -545,6 +557,7 @@
   };
   const run = (list, at) => list.map((dx, i) => { const [t, cell, dy] = at(i); return [t, cell, dx, dy]; });
   const CRUISE = (i) => [i, i < 4 ? 0 : 2 - (i >> 2) % 2, i < 8 ? -i : 8 - 2 * i]; // a cruiser's missile climbs 1 px a frame, then 2
+  const imageOf = (c, art) => (c.rocket ? rocketFor(c.rocket, art) : CLIPS[c.clip].img || c.clip); // the drawing in fx/ that a clip of the plan uses. rocket: whose it is
   // Effects that play once. Cells of w x h; x, y: from the thing they belong to; steps: [frame, cell, dx], a cell of -1 ends it.
   const CLIPS = {
     cannon: { w: 40, h: 16, x: -2, y: -3, steps: [[0, 0], [4, 1], [8, 2], [13, 3], [19, 4], [26, -1]] },
@@ -558,18 +571,18 @@
     backblast: { w: 32, h: 36, x: -32, y: -4, steps: [[0, 0], [4, 1], [8, 2], [12, 3], [16, 4], [22, -1]] },
     launch: { w: 34, h: 16, x: 27, y: 3, steps: [[8, 0], [12, 1], [16, 2], [22, -1]] },
     rocket: { w: 32, h: 16, x: 15, y: 5, steps: [[8, 0], [12, 1], ...[3, 7, 11, 16, 21, 27, 33, 40, 47, 55, 63, 72, 81].map((dx, i) => [16 + i, (i >> 2) % 2, dx]), [29, -1]] },
-    rocket_in: { img: "rocket", w: 32, h: 16, x: 37, y: 0, steps: [...Array.from({ length: 10 }, (_, i) => [i, (i >> 2) % 2, -8 * i]), [10, -1]] },
+    rocket_in: { turned: true, w: 32, h: 16, x: 37, y: 0, steps: [...Array.from({ length: 10 }, (_, i) => [i, (i >> 2) % 2, -8 * i]), [10, -1]] },
     artillery: { w: 33, h: 32, x: 23, y: -15, steps: [[44, 0], [50, 1], [56, 2], [62, 3], [68, -1]] },
     // a copter's missile: exhaust behind and in front, the missile leaving and arriving [p4_bcopter6_tank9]
     cop_back: { w: 32, h: 38, x: -13, y: 22, steps: [[0, 0], [4, 1], [8, 2], [12, 3], [16, 4], [22, -1]] },
     cop_front: { w: 32, h: 16, x: 34, y: 32, steps: [[8, 0], [12, 1], [16, 2], [22, -1]] },
     cop_rocket: { w: 32, h: 16, x: 23, y: 39, steps: [[8, 0], [12, 1], [16, 0], [20, 1], ...[[2, 0], [5, 0], [8, 0], [12, 0], [16, 0], [21, 0], [26, 0], [32, 1], [38, 2], [45, 3], [52, 4], [60, 5], [68, 6], [77, 7], [86, 8]].map(([dx, dy], i) => [24 + i, (i >> 2) % 2, dx, dy]), [39, -1]] },
-    cop_in: { img: "cop_rocket", w: 32, h: 16, x: 33, y: 1, steps: [...Array.from({ length: 10 }, (_, i) => [i, (i >> 2) % 2, -8 * i, Math.max(0, i - 4)]), [10, -1]] },
+    cop_in: { img: "cop_rocket", turned: true, w: 32, h: 16, x: 33, y: 1, steps: [...Array.from({ length: 10 }, (_, i) => [i, (i >> 2) % 2, -8 * i, Math.max(0, i - 4)]), [10, -1]] },
     // a fighter's: it drops, lights and leaves [p5_hp_fighter_20]
     jet_rocket: { w: 32, h: 16, x: 2, y: 42, steps: [[0, 0], [2, 0, -1, 2], [6, 0, -2, 3], [10, 2, -2, 4], [12, 3, -2, 4], [14, 4, -2, 4], [20, 5, -2, 4], [22, 6, -2, 4],
       ...[4, 7, 10, 14, 18, 23, 28, 34, 40, 47, 54, 62, 70, 79, 88].map((dx, i) => [24 + i, (i >> 1) % 2, dx, 5]), [39, -1]] },
     jet_back: { w: 32, h: 16, x: -32, y: 46, steps: [[12, 0], [14, 1], [20, 2], [22, 3], [24, -1]] },
-    jet_in: { img: "jet_rocket", w: 32, h: 16, x: 68, y: 23, steps: [...Array.from({ length: 10 }, (_, i) => [i, (i >> 1) % 2, -8 * i]), [10, -1]] },
+    jet_in: { img: "jet_rocket", turned: true, w: 32, h: 16, x: 68, y: 23, steps: [...Array.from({ length: 10 }, (_, i) => [i, (i >> 1) % 2, -8 * i]), [10, -1]] },
     // a missile truck's missile arriving. The cartridge shows two of them and some stray tiles here, by mistake: D26 [p5_hp_missiles_20]
     missile_in: { w: 32, h: 16, x: 68, y: 28, steps: [...Array.from({ length: 10 }, (_, i) => [i, (i >> 2) % 2, -8 * i, -4 * i]), [10, -1]] },
     // bombs: they drift back as they drop from an attacker, and fall straight, 10 frames later, from a defender [p4_bomber9_tank9] [p5_antiair1_bomber_3]
@@ -579,7 +592,7 @@
     // Ships' weapons. glass: dark, seen through. Crossing the line between the halves they are hidden by the other half's sea
     torpedo_out: { img: "torpedo", w: 32, h: 16, x: 0, y: 0, upTo: 110, glass: true, steps: [[0, 0], ...run([1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 42, 45, 48, 52, 56, 60, 64, 68, 72, 76, 80, 85, 90, 95], (i) => [6 + i, Math.min(3, 1 + Math.floor(i / 6))]), [41, -1]] },
     torpedo_back: { img: "torpedo", w: 32, h: 16, x: 0, y: 0, upTo: 121, glass: true, steps: [...run([0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 25, 28, 31, 34, 37, 40, 43, 46, 50, 54, 58, 62, 66, 70, 74, 78, 83, 88, 93, 98, 103], (i) => [i, Math.min(3, Math.floor(i / 6))]), [36, -1]] },
-    torpedo_in: { img: "torpedo", w: 32, h: 16, x: 61, y: 65, glass: true, steps: [...Array.from({ length: 10 }, (_, i) => [i, 3, -4 * i]), [10, -1]] },
+    torpedo_in: { img: "torpedo", turned: true, w: 32, h: 16, x: 61, y: 65, glass: true, steps: [...Array.from({ length: 10 }, (_, i) => [i, 3, -4 * i]), [10, -1]] },
     cruise_out: { img: "cruise", w: 32, h: 16, x: 31, y: 67, steps: [...run([0, 2, 4, 6, 9, 12, 15, 18, 22, 26, 30, 34, 39, 44, 49, 54, 60, 66, 72], CRUISE), [19, -1]] },
     cruise_answer: { img: "cruise", w: 32, h: 16, x: 34, y: 67, steps: [...run([0, 3, 6, 9, 12, 16, 20, 24, 28, 33, 38, 43, 48, 54, 60, 66, 72, 79, 86, 93, 100, 108, 116], CRUISE), [23, -1]] },
     cruise_in: { w: 32, h: 16, x: 61, y: 11, steps: [...Array.from({ length: 10 }, (_, i) => [i, (i >> 2) % 2, -8 * i, 4 * i]), [10, -1]] },
@@ -742,7 +755,7 @@
           const at = aimAt(k);
           if (single) (flashes[0] = flashes[0] || []).push(t + 1);
           else if (n > lost && k < n) (flashes[k] = flashes[k] || []).push(t + 1);
-          clips.push({ clip: "rocket_in", t: t - 10, x: at[0] + 12, y: (single ? big.flight[k] : at[1]) + 17 + HIT_BASE[k] + (k === 2 ? -2 : k === 4 ? -2 : 0), depth: at[1] + 14, hops: true });
+          clips.push({ clip: "rocket_in", rocket: foe.army, t: t - 10, x: at[0] + 12, y: (single ? big.flight[k] : at[1]) + 17 + HIT_BASE[k] + (k === 2 ? -2 : k === 4 ? -2 : 0), depth: at[1] + 14, hops: true });
         }
       }
       for (const f of who) if (!(f in falls)) falls[f] = Math.max(...Object.values(falls)); // more losses than shots: they go with the last one hit. Not recorded
@@ -816,7 +829,7 @@
       if (s.weapon === "cannon") add(vehicle.heavy ? "cannon_heavy" : "cannon", VEHICLE_MUZZLE[s.unit].cannon[measuredAs(s.army)]);
       if (SALVO.has(s.weapon)) { add("salvo_back"); add("salvo_front"); add("salvo_out"); clips[clips.length - 1].shakes = true; }
       if (s.weapon === "shell") add("artillery");
-      if (s.weapon === "bazooka") { add("backblast"); add("rocket"); add("launch"); }
+      if (s.weapon === "bazooka") { add("backblast"); add("rocket"); clips[clips.length - 1].rocket = s.army; add("launch"); }
       if (s.weapon === "copter_missiles") { add("cop_back"); add("cop_front"); add("cop_rocket"); clips[clips.length - 1].depth -= 1; }
       if (s.weapon === "jet") { add("jet_back"); add("jet_rocket"); clips[clips.length - 1].depth -= 1; }
       if (s.weapon === "bombs") for (let k = 0; k < s.shooters; k++) clips.push({ clip: attacking ? "bomb_out" : "bomb_down", t: fireAt[f] + 10 * k, x: 0, y: k === 2 ? 6 : 0, depth: -99 });
@@ -891,7 +904,7 @@
   const hopAt = (s, t) => jumpAt(s, t) * (s.vehicle ? s.vehicle.hop : 1);
   const cellOf = (steps, u) => { let now = null; for (const st of steps) if (u >= st[0]) now = st; return now && now[1] >= 0 ? now : null; };
 
-  // ---- offsets (D47). art.offsets: { "tank_rf": { cannon: [x, y], gun: [x, y], gun_up: [x, y], dust: [x, y] }, ... }, x towards the enemy, y down
+  // ---- offsets (D47). art.armies.rf.offsets: { tank: { cannon: [x, y], gun: [x, y], gun_up: [x, y], dust: [x, y] }, ... }, x towards the enemy, y down
   const EFFECT = { gun: "gun", flak: "gun", copter_gun: "gun", cruiser_gun: "gun", cannon: "cannon", broadside: "cannon", shell: "cannon", bazooka: "bazooka", rockets: "rockets",
     missiles: "missiles", copter_missiles: "missiles", jet: "missiles", cruise: "missiles", torpedo: "torpedo", bombs: "bombs" }; // by weapon
   const effectOf = (s) => (s.unit === "piperunner" ? "cannon" : EFFECT[s.weapon]);
@@ -904,7 +917,7 @@
     const main = effectOf({ unit, weapon: v.main }), gun = v.gun || main === "gun";
     return [...(!main || main === "gun" ? [] : [main]), ...(gun ? ["gun"] : []), ...(gun && !v.sea ? ["gun_up"] : []), ...(v.indirect || v.air || v.sea ? [] : ["dust"])];
   }
-  const entryOf = (s) => `${SOLDIERS.has(s.unit) ? (s.weapon === "bazooka" ? "mech" : "infantry") : s.unit}_${codeOf(s.army)}`;
+  const movedAs = (s) => (SOLDIERS.has(s.unit) ? (s.weapon === "bazooka" ? "mech" : "infantry") : s.unit); // whose offsets it uses
   const aimEnd = (s) => (turnsGun(s.unit, s.aim) ? `_${s.aim}` : ""); // a mech firing down keeps its gun level (D19)
   // The sheet on screen while the effect shows
   function sheetWith(s, effect) {
@@ -915,38 +928,48 @@
   const isOffset = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger);
   // An aim without an offset of its own uses the level one, and a casing without one goes with its flash
   function offsetOf(s, art, effect) {
-    const own = art.offsets && art.offsets[entryOf(s)];
+    const own = (tweaksOf(s.army, art).offsets || {})[movedAs(s)];
     if (!own || !art[sheetWith(s, effect)]) return [0, 0];
     const end = aimEnd(s), names = effect === "gun" ? ["gun" + end, "gun"] : effect === "casing" ? ["casing" + end, "casing", "gun" + end, "gun"] : [effect];
     const found = names.find((n) => isOffset(own[n]));
     return found ? own[found] : [0, 0];
   }
-  // For a tool that sets offsets: what a planned side's entry is called and, for each effect, whether this battle shows it, a frame where it can be seen
+  // For a tool that sets offsets: which army's and unit's they are and, for each effect, whether this battle shows it, a frame where it can be seen
   // (bombs and some dust come out from behind the unit), and the sheet it goes with
   function movable(s) {
-    const entry = entryOf(s), list = effects(entry.slice(0, entry.lastIndexOf("_"))), main = effectOf(s), end = main === "gun" ? aimEnd(s) : "", pick = (e) => (list.includes(e + end) ? e + end : e);
+    const unit = movedAs(s), list = effects(unit), main = effectOf(s), end = main === "gun" ? aimEnd(s) : "", pick = (e) => (list.includes(e + end) ? e + end : e);
     const now = s.shooters ? [pick(main), ...(!s.vehicle && main === "gun" ? [pick("casing")] : [])] : [], clips = s.clips.filter((c) => c.own);
     const first = clips.length ? Math.min(...clips.map((c) => Math.max(c.t + CLIPS[c.clip].steps.find((st) => st[1] >= 0)[0], c.from || 0))) : Math.min(...Object.values(s.fireAt));
-    return { entry, effects: list.map((key) => (key === "dust" ? { key, used: !!s.shift, at: RUN_AT + (s.vehicle.ds ? 9 : 1), sheet: sheetWith(s, key) } : { key, used: now.includes(key), at: first + (main === "bombs" ? 40 : 4), sheet: sheetWith(s, key) })) };
+    return { army: codeOf(s.army), unit, effects: list.map((key) => (key === "dust" ? { key, used: !!s.shift, at: RUN_AT + (s.vehicle.ds ? 9 : 1), sheet: sheetWith(s, key) } : { key, used: now.includes(key), at: first + (main === "bombs" ? 40 : 4), sheet: sheetWith(s, key) })) };
   }
-  // What is wrong with a set of offsets, as a list of texts
-  function offsetProblems(offsets) {
-    if (!offsets || typeof offsets !== "object" || Array.isArray(offsets)) return ["not a list of sheets"];
-    const out = [];
-    for (const [entry, own] of Object.entries(offsets)) {
-      const [, unit, army] = /^([a-z]+)_([a-z]+)$/.exec(entry) || [], can = effects(unit);
-      if (!can.length || !Object.values(ARMY_NAMES).includes(army)) { out.push(`${entry}: no such unit and army, or nothing to move`); continue; }
-      if (!own || typeof own !== "object" || Array.isArray(own)) { out.push(`${entry}: no effects in it`); continue; }
-      for (const [key, v] of Object.entries(own)) {
-        if (!can.includes(key)) out.push(`${entry}: no effect called ${key} (there are ${can.join(", ")})`);
-        else if (!isOffset(v)) out.push(`${entry} ${key}: needs two whole numbers, [x, y]`);
+  // What is wrong with the contents of an armies.json, as a list of texts
+  const isTable = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  function armyProblems(armies) {
+    if (!isTable(armies)) return ["not a list of armies"];
+    const out = [], codes = Object.values(ARMY_NAMES);
+    if (Object.keys(armies).some((k) => /^[a-z]+_[a-z]+$/.test(k))) return ["the old offsets.json format, which is no longer used"];
+    for (const [army, own] of Object.entries(armies)) {
+      if (!codes.includes(army)) { out.push(`${army}: no such army`); continue; }
+      if (!isTable(own)) { out.push(`${army}: nothing usable in it`); continue; }
+      for (const key of Object.keys(own)) if (key !== "rocket" && key !== "offsets") out.push(`${army}: no setting called ${key} (there are rocket, offsets)`);
+      if ("rocket" in own && !isRocket(own.rocket)) out.push(`${army} rocket: needs the name of an image, rocket or rocket_<name>`);
+      if (!("offsets" in own)) continue;
+      if (!isTable(own.offsets)) { out.push(`${army} offsets: not a list of units`); continue; }
+      for (const [unit, moved] of Object.entries(own.offsets)) {
+        const can = effects(unit), name = `${army} ${unit}`;
+        if (!can.length) { out.push(`${name}: no such unit, or nothing to move`); continue; }
+        if (!isTable(moved)) { out.push(`${name}: no effects in it`); continue; }
+        for (const [key, v] of Object.entries(moved)) {
+          if (!can.includes(key)) out.push(`${name}: no effect called ${key} (there are ${can.join(", ")})`);
+          else if (!isOffset(v)) out.push(`${name} ${key}: needs two whole numbers, [x, y]`);
+        }
       }
     }
     return out;
   }
 
   // move(effect): its offset, [x, y]
-  function sprites(s, t, move) {
+  function sprites(s, t, move, art) {
     if (t < 1) return [];
     const out = [], dx = s.sea ? 0 : s.air ? (s.attacking && !s.single ? Math.min(0, t - 51) : 0) : s.attacking && s.shift ? -9 - enter(t) : 0; // aircraft arrive 1 px a frame
     if (s.air) aircraft(s, t, out, move);
@@ -955,7 +978,7 @@
     incoming(s, t, dx, out);
     for (const c of s.clips) {
       const def = CLIPS[c.clip], st = cellOf(def.steps, t - c.t), [ox, oy] = c.own ? move(effectOf(s)) : [0, 0];
-      if (st && !(t < c.from) && c.x + def.x + (st[2] || 0) <= (def.upTo || W)) out.push({ img: `fx/${def.img || c.clip}`, sx: st[1] * def.w, w: def.w, h: def.h, x: c.x + def.x + (st[2] || 0) + ox, y: c.y + def.y + (st[3] || 0) + oy + (c.hops ? (s.sea ? jumpAt(s, t) : hopAt(s, t)) >> 1 : c.shakes ? hopAt(s, t) : 0), depth: c.depth, glass: def.glass });
+      if (st && !(t < c.from) && c.x + def.x + (st[2] || 0) <= (def.upTo || W)) out.push({ img: `fx/${imageOf(c, art)}`, sx: st[1] * def.w, w: def.w, h: def.h, x: c.x + def.x + (st[2] || 0) + ox, y: c.y + def.y + (st[3] || 0) + oy + (c.hops ? (s.sea ? jumpAt(s, t) : hopAt(s, t)) >> 1 : c.shakes ? hopAt(s, t) : 0), depth: c.depth, glass: def.glass, turned: def.turned });
     }
     // Explosions are in front of everything until the last shots of the volley land, then behind the vehicle they are at (sprite priorities
     // in [p1_mech_tank] [p4_tank_4_5]); shells' stay in front
@@ -1160,7 +1183,8 @@
   // plain: x is a real screen column and nothing is mirrored. pale: each 5-bit colour goes halfway to white, as in the palettes the cartridge
   // swaps in when a vehicle is hit [p1_tank_tank]. half: mixed evenly with what is behind it.
   // glass: 15/16 of it and 10/16 of what is behind, as the cartridge blends [p4_sub6_cruiser9].
-  function blit(px, side, img, sx, sy, w, h, x, y, plain, pale, half, glass) {
+  // turned: the other way round, for a shot drawn as it leaves that now arrives [p1_mech_tank].
+  function blit(px, side, img, sx, sy, w, h, x, y, plain, pale, half, glass, turned) {
     if (!img) return;
     const src = img.data, right = side === "right";
     for (let j = 0; j < h; j++) {
@@ -1170,7 +1194,7 @@
         const lx = x + i;
         const X = plain ? lx : right ? W - 1 - lx : lx;
         if (right ? X < W - HALF || X >= W : X < 0 || X >= HALF) continue;
-        const p = ((sy + j) * img.width + sx + i) * 4;
+        const p = ((sy + j) * img.width + sx + (turned ? w - 1 - i : i)) * 4;
         if (src[p + 3] < 128) continue;
         const q = (Y * W + X) * 4;
         for (let c = 0; c < 3; c++) {
@@ -1280,7 +1304,7 @@
       const bg = picture(art, `bg/${s.picture}`), far = s.air || s.sea, wide = far ? 256 : 128, x = far ? -Math.min(151, Math.max(0, (t - 14) >> 1)) - (s.name === "right" ? 16 : 0) : s.shift ? -scroll(t) : 0, jump = jumpAt(s, t);
       for (const y of jump < 0 ? [0, jump / 2] : [jump / 2]) for (const again of far ? [0, wide] : [0]) blit(px, s.name, bg, 0, 0, wide, bg ? bg.height : 0, x + again, y); // the first fills the rows uncovered below
       if (s.unit === "piperunner") blit(px, s.name, art["bg/pipe"], 0, 0, 128, 164, 0, jump / 2); // D39
-      for (const o of sprites(s, t, (effect) => offsetOf(s, art, effect))) if (soft || !o.blink || blinkOn) blit(px, s.name, picture(art, o.img), o.sx, 0, o.shown || o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink, o.glass);
+      for (const o of sprites(s, t, (effect) => offsetOf(s, art, effect), art)) if (soft || !o.blink || blinkOn) blit(px, s.name, picture(art, o.img), o.sx, 0, o.shown || o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink, o.glass, o.turned);
     };
     for (const s of [p.left, p.right]) {
       const cover = coverOf(s, t);
@@ -1323,7 +1347,7 @@
         if (s.aim !== "level") out.add("fx/mg_aim");
       }
       if (GUNFIRE.has(s.foeWeapon)) out.add("fx/mg");
-      for (const c of s.clips) out.add(`fx/${CLIPS[c.clip].img || c.clip}`);
+      for (const c of s.clips) out.add(`fx/${imageOf(c, art)}`);
       for (const b of s.booms) out.add(b.kind === "air" ? "fx/boom_air" : b.kind === "wreck" ? "fx/wreck" : b.kind === "splash" ? `fx/splash_${b.lit ? "shell_" : ""}${"LR"[i]}` : "fx/boom");
       if (s.booms.some((x) => x.kind === "shell")) out.add("fx/shell");
       out.add(`bg/${bgs[i]}`);
@@ -1361,7 +1385,7 @@
     return stop;
   }
 
-  return { VERSION, W, H, FPS, FRAMES, attackerSide, battle, background, needs, problem, plan, draw, play, figures, flies, sails: isShip, movable, offsetProblems };
+  return { VERSION, W, H, FPS, FRAMES, attackerSide, battle, background, needs, problem, plan, draw, play, figures, flies, sails: isShip, movable, rocketFor, armyProblems };
 });
 // ==== end of the engine ====
 (function () {
@@ -1452,7 +1476,7 @@
   }
   async function loadArt() {
     const id = ++art.id, images = {}, bad = [];
-    let status, offsets = null; // offsets: where custom art has its guns (the engine's D47). Optional
+    let status, armies = null; // armies: what each army has of its own, such as where its guns are (the engine's D47, D48). Optional
     try {
       if (settings.source === "remote") {
         const base = settings.remoteBaseUrl.trim().replace(/\/?$/, "/");
@@ -1460,21 +1484,22 @@
         else {
           const get = async (path) => { const r = await fetch(base + path); if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r; };
           const { files } = await (await get("manifest.json")).json();
-          offsets = await get("offsets.json").then((r) => r.json()).catch(() => null);
+          armies = await get("armies.json").then((r) => r.json()).catch(() => null);
           await Promise.all(files.map(async (f) => { try { images[f] = await pixels(await (await get(f + ".png")).blob()); } catch (e) { bad.push(f); } }));
         }
       } else {
         const blobs = {};
         await idb("readonly", (st) => { const cur = st.openCursor(); cur.onsuccess = () => { const c = cur.result; if (c) { blobs[c.key] = c.value; c.continue(); } }; });
-        if (blobs.offsets) { try { offsets = JSON.parse(await blobs.offsets.text()); } catch (e) { bad.push("offsets"); } delete blobs.offsets; }
+        if (blobs.armies) { try { armies = JSON.parse(await blobs.armies.text()); } catch (e) { bad.push("armies"); } }
+        delete blobs.armies; delete blobs.offsets; // offsets: from an import before armies.json replaced it
         await Promise.all(Object.entries(blobs).map(async ([f, b]) => { try { images[f] = await pixels(b); } catch (e) { bad.push(f); } }));
       }
     } catch (e) { status = "could not load the art: " + e.message; }
     if (id !== art.id) return; // the source changed meanwhile
     art.images = images;
     art.status = status || `${Object.keys(images).length} pictures` + (bad.length ? `, ${bad.length} unreadable (${bad.slice(0, 3).join(", ")})` : "");
-    if (offsets) images.offsets = offsets;
-    dbg("art:", art.status, offsets ? `offsets for ${Object.keys(offsets).length} sheets` : "no offsets");
+    if (armies) images.armies = armies;
+    dbg("art:", art.status, armies ? `settings for ${Object.keys(armies).length} armies` : "no settings for armies");
     updateStatus();
   }
   const reloadArt = () => (art.ready = loadArt());
@@ -1694,7 +1719,7 @@
     sync();
     const files = panel.querySelector("input[type=file]");
     files.addEventListener("change", async () => {
-      const found = [...files.files].map((f) => [/((?:units|fx|bg|hud|face)\/[a-z0-9_]+)\.png$/i.exec(f.webkitRelativePath || "") || /^[^/]*\/(offsets)\.json$/.exec(f.webkitRelativePath || ""), f]).filter(([m]) => m);
+      const found = [...files.files].map((f) => [/((?:units|fx|bg|hud|face)\/[a-z0-9_]+)\.png$/i.exec(f.webkitRelativePath || "") || /^[^/]*\/(armies)\.json$/.exec(f.webkitRelativePath || ""), f]).filter(([m]) => m);
       files.value = "";
       if (!found.length) return updateStatus("No art found. Pick the folder that contains units, fx, bg, hud and face.");
       try { await idb("readwrite", (st) => { found.forEach(([m, f]) => st.put(f, m[1])); }); } catch (e) { return updateStatus("Import failed: " + e); }

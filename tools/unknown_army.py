@@ -20,6 +20,7 @@ def make(out):
     """Writes the pictures and the manifest of everything in the folder `out`."""
     n = 0
     for p in sorted(Path(out).glob("*/*.png")):
+        if p.parent.name == "fx": continue  # an army without a rocket of its own fires the cartridge's (D48)
         name = re.sub(r"_os(?=_|$)", "_unknown", p.stem)
         if name == p.stem: continue
         img = np.array(Image.open(p).convert("RGBA"))

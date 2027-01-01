@@ -11,6 +11,7 @@
   const known = new Map(), byFile = new Map(); // byFile: "tank_rf" -> "units/tank_rf"
   for (const [kind, k] of Object.entries(kinds)) for (const army of kind.includes("*") ? Object.keys(armies) : [""]) {
     if (army === "bh" && kind.includes("_crew_")) continue; // Black Hole's have no crew
+    if (army === "unknown" && k.optional) continue;
     const name = kind.replace("*", army);
     known.set(name, { ...k, army, kind }); byFile.set(name.split("/")[1].toLowerCase(), name);
   }
@@ -70,20 +71,24 @@
     if (!fetched.has(name)) fetched.set(name, fetch(`art/${name}.png`).then((r) => { if (!r.ok) throw new Error(`Could not load ${name}.png`); return r.blob(); }).then(Sprites.pixels).catch((e) => { fetched.delete(name); throw e; }));
     return fetched.get(name);
   }
+  const has = (name) => Sprites.own.has(name) || onSite.has(name);
+  const present = new Proxy({}, { get: (_, name) => (name === "armies" ? Armies.all() : has(name)) }); // what there is, for the engine's rocketFor()
+  const rocketOf = (army) => "fx/" + S.rocketFor(army, present);
   // Where the image for `name` comes from: { from, name of the one used }
   function source(name) {
     if (Sprites.own.has(name)) return { from: "yours", used: name };
     if (onSite.has(name)) return { from: "site", used: name };
+    if (known.get(name).optional) return { from: "optional", used: rocketOf(known.get(name).army) };
     const black = as(name, "unknown"), used = $("fill").value === "os" && !Sprites.own.has(black) ? as(name, "os") : black;
     return { from: "stand-in", used };
   }
   const imageOf = async (used) => (Sprites.own.has(used) ? Sprites.own.get(used).image : siteArt(used));
-  const everything = new Proxy({}, { get: () => true }); // makes needs() list the names before any stand-ins
+  const everything = new Proxy({}, { get: (_, name) => (name === "armies" || String(name).startsWith("fx/") ? present[name] : true) }); // makes needs() list the names before any stand-ins. Rockets have none (D48)
   async function artFor(names) {
     const art = {};
     // The engine looks for a missing army's image under "unknown", so the stand-in goes there, whichever one it is
     await Promise.all(names.map(async (n) => { const s = source(n); art[s.from === "stand-in" ? as(n, "unknown") : n] = await imageOf(s.used); }));
-    art.offsets = Offsets.all();
+    art.armies = Armies.all();
     return art;
   }
 
@@ -155,10 +160,27 @@
     const playing = !!stopClock || (plan && t >= S.FRAMES - 1) || (!plan && next);
     pause(); plan = next; art = loaded; $("gif").disabled = !plan || making;
     $("why").textContent = why; $("note").textContent = note;
-    listOffsets();
+    listOffsets(); listRockets();
     if (!plan) { show(0); $("sheets").replaceChildren(); return; }
     show(t); if (playing) play();
-    await listSheets($("sheets"), names, () => mine === ticket);
+    // An army's own rocket is listed even if there is none yet, in place of the one it fires for now
+    const slots = [...new Set(names.map((n) => (isRocket(n) ? null : n)).filter(Boolean).concat(firing().map((army) => `fx/rocket_${army}`)))].sort((x, y) => rank(x) - rank(y));
+    await listSheets($("sheets"), slots, () => mine === ticket);
+  }
+
+  // ---------------------------------------------------------------- the rocket of a mech
+  const isRocket = (name) => /^fx\/rocket(_|$)/.test(name);
+  const firing = () => [...new Set(SIDES.filter((s) => plan[s].weapon === "bazooka" && plan[s].shooters).map((s) => plan[s].army))]; // the armies whose mechs fire one
+  function listRockets() {
+    const list = plan ? firing() : [];
+    $("rockets").hidden = !list.length;
+    $("rocket-list").replaceChildren(...list.map((army) => {
+      const path = [army, "rocket"], choice = Armies.isOwn(path) ? Armies.get(path) : "", there = [...new Set([...onSite, ...Sprites.own.keys()])].filter(isRocket).map((n) => n.slice(3)).sort();
+      const names = choice && !there.includes(choice) ? [...there, choice] : there; // the image may have been removed since
+      const field = make("select", {}, ...options([["", "Automatic"], ...names.map((n) => [n, n + (there.includes(n) ? "" : " (no image)")])]));
+      field.value = choice; field.onchange = () => { Armies.set(path, field.value || null); refresh(); };
+      return make("p", {}, make("label", {}, `${armies[army]} `, field), ` The scene uses ${rocketOf(army).slice(3)}.png.`);
+    }));
   }
 
   // ---------------------------------------------------------------- where the effects are
@@ -166,24 +188,25 @@
     cannon: "Cannon", bazooka: "Bazooka", rockets: "Rockets", missiles: "Missiles", torpedo: "Torpedoes", bombs: "Bombs", dust: "Dust" };
   // What an effect without a position of its own goes by, as in the engine
   const upward = (key) => [key, ...(/^casing_/.test(key) ? ["casing", key.replace("casing", "gun")] : []), ...(/^casing/.test(key) ? ["gun"] : /^gun_/.test(key) ? ["gun"] : [])];
-  const placeOf = (entry, key) => { const e = Offsets.all()[entry] || {}, found = upward(key).find((k) => e[k]); return found ? e[found] : [0, 0]; };
+  const placeOf = (of, key) => { const e = Armies.get(of) || {}, // of: the path of a unit's offsets
+      found = upward(key).find((k) => e[k]); return found ? e[found] : [0, 0]; };
   function listOffsets() {
     if (!plan) return $("offsets").replaceChildren();
-    const sides = SIDES.map((s) => ({ side: s, ...S.movable(plan[s]) })), boxes = [];
+    const sides = SIDES.map((s) => ({ side: s, ...S.movable(plan[s]) })).map((m) => ({ ...m, entry: `${m.unit}_${m.army}`, of: [m.army, "offsets", m.unit] })), boxes = [];
     const again = () => { // the numbers and the picture after a change; the boxes stay, so that typing isn't interrupted
-      art.offsets = Offsets.all(); listMine();
-      for (const b of boxes) { const at = placeOf(b.entry, b.key); b.inputs.forEach((i, n) => { if (i !== document.activeElement) i.value = at[n]; }); b.reset.disabled = !Offsets.isOwn(b.entry, b.key); }
+      art.armies = Armies.all(); listMine();
+      for (const b of boxes) { const at = placeOf(b.of, b.key); b.inputs.forEach((i, n) => { if (i !== document.activeElement) i.value = at[n]; }); b.reset.disabled = !Armies.isOwn([...b.of, b.key]); }
       show(t, Number($("speed").value) !== 1 && !!stopClock);
     };
-    $("offsets").replaceChildren(...sides.filter((s, i) => i === 0 || s.entry !== sides[0].entry).map(({ entry, effects }) => {
+    $("offsets").replaceChildren(...sides.filter((s, i) => i === 0 || s.entry !== sides[0].entry).map(({ entry, of, effects }) => {
       const both = sides.filter((s) => s.entry === entry), rows = effects.map(({ key }) => {
         const uses = both.map((s) => s.effects.find((e) => e.key === key)), now = uses.find((u) => u.used), lacks = now && !art[now.sheet];
-        const inputs = [0, 1].map((n) => make("input", { type: "number", step: 1, min: -99, max: 99, value: placeOf(entry, key)[n], disabled: lacks, ariaLabel: `${entry} ${EFFECTS[key]} ${"xy"[n]}` }));
-        const reset = make("button", { disabled: !Offsets.isOwn(entry, key) }, "Reset"), go = make("button", { disabled: !now || lacks }, "Show");
-        for (const i of inputs) { i.oninput = () => { const at = inputs.map((x) => x.valueAsNumber); if (at.every((v) => Number.isInteger(v) && Math.abs(v) <= 99)) { Offsets.set(entry, key, at); again(); } }; i.onblur = again; }
-        reset.onclick = () => { Offsets.set(entry, key, null); again(); };
+        const inputs = [0, 1].map((n) => make("input", { type: "number", step: 1, min: -99, max: 99, value: placeOf(of, key)[n], disabled: lacks, ariaLabel: `${entry} ${EFFECTS[key]} ${"xy"[n]}` }));
+        const reset = make("button", { disabled: !Armies.isOwn([...of, key]) }, "Reset"), go = make("button", { disabled: !now || lacks }, "Show");
+        for (const i of inputs) { i.oninput = () => { const at = inputs.map((x) => x.valueAsNumber); if (at.every((v) => Number.isInteger(v) && Math.abs(v) <= 99)) { Armies.set([...of, key], at); again(); } }; i.onblur = again; }
+        reset.onclick = () => { Armies.set([...of, key], null); again(); };
         go.onclick = () => { pause(); show(now.at); };
-        boxes.push({ entry, key, inputs, reset });
+        boxes.push({ of, key, inputs, reset });
         return make("tr", {}, make("td", {}, EFFECTS[key]), make("td", {}, inputs[0]), make("td", {}, inputs[1]), make("td", {}, go, " ", reset),
           make("td", {}, !now ? "Not in this battle." : lacks ? `Add ${now.sheet.split("/")[1]}.png first. The placeholder does not use these numbers.` : ""));
       });
@@ -206,12 +229,12 @@
     choose.onclick = () => pick.click();
     pick.onchange = () => { if (pick.files.length) take([...pick.files], name); };
     const line = make("p", {}, make("b", {}, file), ` ${k.w}x${k.h}${n > 1 ? `, ${n} cells of ${w}x${k.h}` : ""}. ${k.note ? k.note + ". " : ""}`,
-      { yours: "This is your image. ", site: "", "stand-in": `This army has no image for this sheet. The scene uses ${/_os(_|$)/.test(used) ? "the Orange Star image" : "a placeholder"}. ` }[from], choose, pick, " ");
+      { yours: "This is your image. ", site: "", optional: `This army has no rocket of its own. The scene uses ${used.slice(3)}.png. `, "stand-in": `This army has no image for this sheet. The scene uses ${/_os(_|$)/.test(used) ? "the Orange Star image" : "a placeholder"}. ` }[from], choose, pick, " ");
     if (from === "yours") {
       const off = make("button", {}, "Remove"); off.onclick = async () => { await Sprites.remove(name); refresh(); };
       const mine = make("button", {}, "Download"); mine.onclick = () => saveAs(Sprites.own.get(name).blob, file);
       line.append(off, " ", mine);
-    } else line.append(onSite.has(name) ? link("Download", `art/${name}.png`, file) : link("Download the Orange Star image", `art/${as(name, "os")}.png`, file));
+    } else line.append(onSite.has(name) ? link("Download", `art/${name}.png`, file) : from === "optional" ? (onSite.has(used) ? link(`Download ${used.slice(3)}.png`, `art/${used}.png`, used.slice(3) + ".png") : "") : link("Download the Orange Star image", `art/${as(name, "os")}.png`, file));
     const table = make("table", { className: "cell", border: 1 }, cells, labels), box = make("div", { className: "slot" }, line, table);
     box.dataset.name = name;
     return box;
@@ -234,10 +257,10 @@
   // ---------------------------------------------------------------- the artist's files
   function saveAs(blob, file) { const url = URL.createObjectURL(blob), a = link("", url, file); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
   function listMine() {
-    const names = [...Sprites.own.keys()].sort(), moved = Offsets.count();
-    $("count").textContent = (names.length ? `Number of sprites: ${names.length}` : "You have not added any sprites.") + (Sprites.kept && Offsets.kept ? "" : " This browser cannot store your sprites. This can occur in a private window. You will lose them when you close the page.");
+    const names = [...Sprites.own.keys()].sort(), moved = Armies.count();
+    $("count").textContent = (names.length ? `Number of sprites: ${names.length}` : "You have not added any sprites.") + (Sprites.kept && Armies.kept ? "" : " This browser cannot store your sprites. This can occur in a private window. You will lose them when you close the page.");
     $("mine").replaceChildren(...names.map((name) => { const off = make("button", {}, "Remove"); off.onclick = async () => { await Sprites.remove(name); refresh(); }; return make("li", {}, `${name.split("/")[1]}.png `, off); }));
-    if (moved) { const off = make("button", {}, "Remove"); off.onclick = () => { Offsets.clear(); refresh(); }; $("mine").append(make("li", {}, `offsets.json (effect positions: ${moved}) `, off)); }
+    if (moved) { const off = make("button", {}, "Remove"); off.onclick = () => { Armies.clear(); refresh(); }; $("mine").append(make("li", {}, `armies.json (settings: ${moved}) `, off)); }
     $("zip").disabled = $("clear").disabled = !names.length && !moved;
   }
   function refresh() { listMine(); return Promise.all([update(), showOne()]); }
@@ -252,7 +275,8 @@
     }
     // Aseprite files first: a PNG with the same name is most likely an older export
     for (const f of [...list].sort((a, b) => Aseprite.isFile(b.name) - Aseprite.isFile(a.name))) {
-      if (/^offsets(\s*\(\d+\))?\.json$/i.test(f.name)) { const error = Offsets.add(await f.text()); if (error) lines.push([f.name, `Not used. ${error}`, true]); else good.push("effects/offsets.json"); continue; }
+      if (/^offsets(\s*\(\d+\))?\.json$/i.test(f.name)) { lines.push([f.name, "Not used. The page cannot read this old format. The settings are now in armies.json", true]); continue; }
+      if (/^armies(\s*\(\d+\))?\.json$/i.test(f.name)) { const error = Armies.add(await f.text()); if (error) lines.push([f.name, `Not used. ${error}`, true]); else good.push("settings/armies.json"); continue; }
       const ase = Aseprite.isFile(f.name);
       if (!ase && !/\.png$/i.test(f.name) && !(onto && list.length === 1)) { if (!/^(\.|thumbs\.db$|manifest\.json$)/i.test(f.name)) lines.push([f.name, "Not used. This is not a PNG file or an Aseprite file", true]); continue; }
       const name = onto && list.length === 1 ? onto : nameFor(f);
@@ -284,8 +308,8 @@
     const input = $(what + "-in"); $(what).onclick = () => input.click();
     input.onchange = () => { const list = [...input.files]; input.value = ""; if (list.length) take(list); };
   }
-  $("zip").onclick = async () => saveAs(await Sprites.zip(Offsets.count() ? { "offsets.json": Offsets.file() } : {}), "my_sprites.zip");
-  $("clear").onclick = async () => { if (confirm(`Remove all your sprites and effect positions from this browser? Number of sprites: ${Sprites.own.size}`)) { await Sprites.clear(); Offsets.clear(); refresh(); } };
+  $("zip").onclick = async () => saveAs(await Sprites.zip(Armies.count() ? { "armies.json": Armies.file() } : {}), "my_sprites.zip");
+  $("clear").onclick = async () => { if (confirm(`Remove all your sprites and settings from this browser? Number of sprites: ${Sprites.own.size}`)) { await Sprites.clear(); Armies.clear(); refresh(); } };
 
   // ---------------------------------------------------------------- start
   $("gif").onclick = saveGif;
@@ -296,7 +320,7 @@
   const zoom = () => { $("screen").style.width = S.W * $("zoom").value + "px"; }; $("zoom").onchange = zoom; zoom();
   $("battle").onsubmit = (e) => e.preventDefault();
   $("battle").onchange = (e) => { update(); if (e.target === $("fill")) showOne(); };
-  await Promise.all([Sprites.load((name) => known.get(name)), Offsets.load()]);
+  await Promise.all([Sprites.load((name) => known.get(name)), Armies.load()]);
   fillSheets(); await refresh();
   window.tester = { ready: true, update, take, source, readBattle, known, state: () => ({ t, playing: !!stopClock, plan: !!plan }) }; // for tests
 })().catch((e) => { document.getElementById("why").textContent = `The page could not start. ${e.message}. Reload the page to try again.`; });

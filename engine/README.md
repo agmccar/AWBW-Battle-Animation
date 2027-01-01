@@ -47,18 +47,21 @@ goes for a city's `_b` view and the `_rain` and `_snow` backgrounds.
 
 `art` maps a name to RGBA pixels (`{ width, height, data }`, e.g. an `ImageData`). `needs(battle, art)` lists what one battle uses;
 leave `art` out and the 15 armies are taken to have none of their own. To load on demand, pass an object with the names you could load as its keys.
-### Offsets
+### Tweaks per army
 
-`art.offsets` (optional) moves effects for art with its guns in other places (D47). `offsets.json` in this folder holds ours; load it into `art.offsets` yourself.
+`art.armies` (optional) holds what an army has of its own. `armies.json` in this folder holds ours; load it into `art.armies` yourself. Every army and key is optional.
 
 ```json
-{ "tank_rf": { "cannon": [2, -1], "gun": [0, 3], "gun_up": [1, 4], "dust": [-2, 0] } }
+{ "rf": { "rocket": "rocket_large", "offsets": { "tank": { "cannon": [2, -1], "gun": [0, 3], "gun_up": [1, 4], "dust": [-2, 0] } } } }
 ```
 
-`[x, y]` is in whole pixels from the usual place: x towards the enemy, y down. Any of the 20 armies can have an entry. It counts only while the army's own sheet is
+`rocket` is the image in `fx/` that the army's mechs fire: `rocket` or any `rocket_<name>` (D48). Without it they fire the army's own `rocket_<army>`, or else the
+cartridge's. An image that isn't there is passed over. `rocketFor(army, art)` tells which one it is.
+
+`offsets` move effects for art with its guns in other places (D47). `[x, y]` is in whole pixels from the usual place: x towards the enemy, y down. Any of the 20 armies can have them. They count only while the army's own sheet is
 on screen, not the `unknown` one. The effects are `gun`, `cannon` (also artillery, battleship, Piperunner), `bazooka`, `rockets`, `missiles`, `torpedo`, `bombs`
-and `dust`; `gun_up`, `gun_down`, `casing`, `casing_up` and `casing_down` are optional and otherwise follow `gun`. A mech's machine gun goes by `infantry_<army>`.
-`movable(plan.left)` lists what a side has, and `offsetProblems(offsets)` what is wrong with a file. `../tools/merge_offsets.py` adds an artist's file to ours.
+and `dust`; `gun_up`, `gun_down`, `casing`, `casing_up` and `casing_down` are optional and otherwise follow `gun`. A mech's machine gun goes by `infantry`.
+`movable(plan.left)` lists what a side has, and `armyProblems(armies)` what is wrong with a file. `../tools/merge_armies.py` adds an artist's file to ours.
 
 ### Pictures
 
@@ -104,6 +107,8 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 | `units/artillery_<army>` | 8 cells of 64×64 | still, firing 1-7 |
 | `units/artillery_crew_<army>`, `rockets_crew_` | 32×32 | the soldier beside attacking artillery or rockets; Black Hole has none |
 | `fx/tank_mg`, `cannon`, `cannon_hit`, `backblast`, `launch`, `rocket`, `artillery`, `dust`, `dust_heavy`, `cannon_heavy`, `salvo_back`, `_front`, `_out`, `_in` | see `CLIPS` in the engine | effects, one cell per step |
+| `fx/rocket_round`, `rocket_large` | as `rocket` | a mech's rocket: Blue Moon's; Green Earth's and Black Hole's. `rocket` is everybody else's (D48) |
+| `fx/rocket_<army>`, or another `rocket_<name>` | as `rocket` | optional: an army's own, see `rocket` above |
 | `fx/shell` | 2 cells of 64×64 | a shell landing, first two steps |
 | `fx/tank_mg_up` | 2 cells of 16×16 | muzzle flash of a raised gun |
 | `fx/boom` | 13 cells of 64×64 | explosion 1-9, a shell's burst 1-2, a rocket's 1-2. Not mirrored: stored as on the screen |

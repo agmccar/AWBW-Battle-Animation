@@ -10,6 +10,7 @@ ARMIES = {  # AWBW's codes, the five of Advance Wars 2 first
     "pl": "Purple Lightning", "ar": "Acid Rain", "wn": "White Nova", "aa": "Azure Asteroid", "ne": "Noir Eclipse", "sc": "Silver Claw", "uw": "Umber Wilds",
     "unknown": "Placeholder",
 }
+CARTRIDGE = ("os", "bm", "ge", "yc", "bh")  # the armies of Advance Wars 2
 UNITS = {
     "infantry": "Infantry", "mech": "Mech", "recon": "Recon", "tank": "Tank", "mdtank": "Md. Tank", "neotank": "Neotank", "megatank": "Mega Tank",
     "apc": "APC", "artillery": "Artillery", "rockets": "Rockets", "missiles": "Missiles", "antiair": "Anti-Air", "piperunner": "Piperunner",
@@ -86,7 +87,10 @@ CELLS = {
     "fx/dust_heavy": ([*steps("driving", 4), *steps("settling", 4)], "Dust behind a heavy vehicle"),
     "fx/bomb_out": (steps("falling", 4), "A bomb that leaves the bomber"),
     "fx/bomb_in": (["a", "b"], "A bomb that reaches its target"),
-    "fx/rocket": (["flying a", "flying b"], "Rocket from a bazooka"),
+    "fx/rocket": (["flying a", "flying b"], "Rocket from a bazooka: Orange Star, Yellow Comet and all armies without their own"),
+    "fx/rocket_*": (["flying a", "flying b"], "Optional. Rocket from a bazooka of this army"),
+    "fx/rocket_round": (["flying a", "flying b"], "Rocket from a bazooka: Blue Moon"),
+    "fx/rocket_large": (["flying a", "flying b"], "Rocket from a bazooka: Green Earth and Black Hole"),
     "fx/cop_rocket": (["flying a", "flying b"], "Missile from a B-Copter"),
     "fx/jet_rocket": (["flying a", "flying b", *steps("lighting", 5)], "Missile from a Fighter"),
     "fx/missile_in": (["flying a", "flying b"], "Missile from a Missiles unit that reaches its target"),
@@ -116,9 +120,14 @@ CELLS.update({f"units/{u}_waves_*": (WAVES, "Waves, drawn on top of the ship") f
 VIEWS = {"bg/city_neutral": "Includes the sky", "bg/city_neutral_b": "Used on the right side when both units are on a city", "bg/sky": "Background for all aircraft. Repeats from left to right", "bg/sea": "Background for all ships. Repeats from left to right", "bg/pipe": "The pipe below a Piperunner. Drawn on top of the background"}
 
 
+# Images an army can have but doesn't need -> the image that shows their size and serves as the reference in their template
+OPTIONAL = {"fx/rocket_*": "fx/rocket"}
+
+
 def describe(name):
     """(cell labels, note) for a name with its army replaced by *. None if it isn't known."""
     if name in CELLS: return CELLS[name]
+    if name.startswith("fx/rocket_"): return CELLS["fx/rocket"][0], "Rocket from a bazooka. An army can use it with a setting in armies.json"
     if name.startswith("face/"): return ["face"], "The eyes of the CO"
     if name.startswith("bg/"):
         base, _, weather = name.rpartition("_")

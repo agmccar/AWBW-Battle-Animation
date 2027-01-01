@@ -2,9 +2,10 @@
 // Usage: node tools/scene_frames.mjs battles.json outdir   (battles.json: { name: battle, ... })
 // Optional in a battle: map, rows of AWBW terrain names, and tile: [x, y] in each side: the engine picks the background.
 //                       only: [t, ...], to render just these frames.
-//                       offsets: what engine/offsets.json holds (D47). Not read by itself, so comparisons with the cartridge never depend on it.
+//                       armies: what engine/armies.json holds (D47, D48), even if that is nothing ({}): then armies' own art is used too, as in the userscript.
+//                       It isn't read by itself, so comparisons with the cartridge never depend on custom art.
 // Writes outdir/<name>.rgb: every frame, 240x160x3 bytes.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,15 +35,17 @@ function readPng(file) { // 8-bit RGB or RGBA, not interlaced: what Pillow write
 const art = {}; // read when a battle first needs it: decoding every picture takes longer than drawing a battle
 const load = (k) => { const f = join(root, "assets", k + ".png"); if (!art[k] && existsSync(f)) art[k] = readPng(f); return art[k]; };
 
+const present = Object.fromEntries(readdirSync(join(root, "assets"), { recursive: true }).filter((f) => f.endsWith(".png")).map((f) => [f.slice(0, -4).replaceAll("\\", "/"), true]));
+
 const [file, out] = process.argv.slice(2);
 for (const [name, battle] of Object.entries(JSON.parse(readFileSync(file, "utf8")))) {
   if (battle.map) for (const s of [battle.left, battle.right]) s.bg = Scene.background((x, y) => (battle.map[y] || [])[x], ...s.tile);
-  const missing = Scene.needs(battle).filter((k) => !load(k));
+  const names = Scene.needs(battle, battle.armies ? { ...present, armies: battle.armies } : {}), missing = names.filter((k) => !load(k));
   if (missing.length) { console.error(`${name}: missing art ${missing}`); process.exitCode = 1; continue; }
-  art.offsets = battle.offsets;
+  const used = { ...Object.fromEntries(names.map((k) => [k, art[k]])), armies: battle.armies }; // only what it asked for
   const plan = Scene.plan(battle), frames = battle.only || [...Array(Scene.FRAMES).keys()], buf = Buffer.alloc(frames.length * 240 * 160 * 3);
   for (const [n, t] of frames.entries()) {
-    const px = Scene.draw(plan, art, t), base = n * 240 * 160 * 3;
+    const px = Scene.draw(plan, used, t), base = n * 240 * 160 * 3;
     for (let i = 0; i < 240 * 160; i++) { buf[base + i * 3] = px[i * 4]; buf[base + i * 3 + 1] = px[i * 4 + 1]; buf[base + i * 3 + 2] = px[i * 4 + 2]; }
   }
   writeFileSync(join(out, name + ".rgb"), buf);
