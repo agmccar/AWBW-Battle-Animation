@@ -109,7 +109,7 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmp:  # 115 kB per frame, 38 MB for a whole scene
         jobs = Path(tmp) / "battles.json"
-        jobs.write_text(json.dumps({"scene": {**battle, "only": list(range(first, last + 1))}}))
+        jobs.write_text(json.dumps({"scene": {**battle, "offsets": json.loads((ROOT / "engine/offsets.json").read_text()), "only": list(range(first, last + 1))}}))
         subprocess.run(["node", str(ROOT / "tools/scene_frames.mjs"), str(jobs), tmp], check=True)
         rate = (50 if kind == ".gif" else FPS) / a.slow
         big = f"scale=iw*{a.scale}:ih*{a.scale}:flags=neighbor"

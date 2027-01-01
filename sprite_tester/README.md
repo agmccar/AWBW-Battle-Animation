@@ -29,9 +29,13 @@ for a site of its own or a subfolder.
 | `site/about.html` | the About page and art guide, with the handle, the note on sending sprites and a place for the repository's address |
 | `site/tester.js` | the tester page |
 | `site/sprites.js` | the artist's files: checking, storing, zipping |
+| `site/offsets.js` | the artist's effect positions: storing, reading and writing offsets.json |
 | `site/aseprite.js` | reads Aseprite files and makes PNG sheets of them |
 | `site/gif.js` | writes the GIF for "Download GIF" |
 | `site/address.js` | shows the Remote URL on the downloads page |
 | `site/theme.js` | the Theme menu (Auto, Light, Dark) on every page |
+
+An artist's `my_sprites.zip` can hold an `offsets.json` with the effect positions they changed. `python3 tools/merge_offsets.py my_sprites.zip` adds them to
+`engine/offsets.json`, which the build copies to `art/`. The images in the zip still go into `assets/` by hand.
 
 After a change to the engine or to the art of either script, the site has to be built and uploaded again.

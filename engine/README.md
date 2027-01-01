@@ -41,12 +41,27 @@ else BattleScene.play(canvas.getContext("2d"), BattleScene.plan(battle), art, { 
 
 Only the five AW2 armies (`os bm ge yc bh`) and `unknown` need art. The other 15 (`rf gs bd ab js ci pc tg pl ar wn aa ne sc uw`) can have their own, one
 picture at a time: any they lack is drawn as `unknown` (D17), Orange Star's pictures in plain black (cities and HQs in grey), which `../tools/unknown_army.py` makes. Add `units/tank_rf`, `bg/city_rf` or `hud/strip_rf_L` with the size and cells listed
-below, and it is used; no code changes. Guns belong where Orange Star's are, since muzzle flashes appear at the same places. A unit
+below, and it is used; no code changes. Muzzle flashes appear where Orange Star's guns are; see Offsets for art with its guns elsewhere. A unit
 spread over several pictures (`tank_`, `tank_gun_`, `tank_gun_..._up`) changes colours between battles until all of them are there. The same
 goes for a city's `_b` view and the `_rain` and `_snow` backgrounds.
 
 `art` maps a name to RGBA pixels (`{ width, height, data }`, e.g. an `ImageData`). `needs(battle, art)` lists what one battle uses;
 leave `art` out and the 15 armies are taken to have none of their own. To load on demand, pass an object with the names you could load as its keys.
+### Offsets
+
+`art.offsets` (optional) moves effects for art with its guns in other places (D47). `offsets.json` in this folder holds ours; load it into `art.offsets` yourself.
+
+```json
+{ "tank_rf": { "cannon": [2, -1], "gun": [0, 3], "gun_up": [1, 4], "dust": [-2, 0] } }
+```
+
+`[x, y]` is in whole pixels from the usual place: x towards the enemy, y down. Any of the 20 armies can have an entry. It counts only while the army's own sheet is
+on screen, not the `unknown` one. The effects are `gun`, `cannon` (also artillery, battleship, Piperunner), `bazooka`, `rockets`, `missiles`, `torpedo`, `bombs`
+and `dust`; `gun_up`, `gun_down`, `casing`, `casing_up` and `casing_down` are optional and otherwise follow `gun`. A mech's machine gun goes by `infantry_<army>`.
+`movable(plan.left)` lists what a side has, and `offsetProblems(offsets)` what is wrong with a file. `../tools/merge_offsets.py` adds an artist's file to ours.
+
+### Pictures
+
 You supply the pictures. Everything is drawn as it looks on the **left**; the engine mirrors it, except the numbers and stars.
 
 | Name | Size | What |

@@ -117,7 +117,7 @@
   }
   async function loadArt() {
     const id = ++art.id, images = {}, bad = [];
-    let status;
+    let status, offsets = null; // offsets: where custom art has its guns (the engine's D47). Optional
     try {
       if (settings.source === "remote") {
         const base = settings.remoteBaseUrl.trim().replace(/\/?$/, "/");
@@ -125,18 +125,21 @@
         else {
           const get = async (path) => { const r = await fetch(base + path); if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r; };
           const { files } = await (await get("manifest.json")).json();
+          offsets = await get("offsets.json").then((r) => r.json()).catch(() => null);
           await Promise.all(files.map(async (f) => { try { images[f] = await pixels(await (await get(f + ".png")).blob()); } catch (e) { bad.push(f); } }));
         }
       } else {
         const blobs = {};
         await idb("readonly", (st) => { const cur = st.openCursor(); cur.onsuccess = () => { const c = cur.result; if (c) { blobs[c.key] = c.value; c.continue(); } }; });
+        if (blobs.offsets) { try { offsets = JSON.parse(await blobs.offsets.text()); } catch (e) { bad.push("offsets"); } delete blobs.offsets; }
         await Promise.all(Object.entries(blobs).map(async ([f, b]) => { try { images[f] = await pixels(b); } catch (e) { bad.push(f); } }));
       }
     } catch (e) { status = "could not load the art: " + e.message; }
     if (id !== art.id) return; // the source changed meanwhile
     art.images = images;
     art.status = status || `${Object.keys(images).length} pictures` + (bad.length ? `, ${bad.length} unreadable (${bad.slice(0, 3).join(", ")})` : "");
-    dbg("art:", art.status);
+    if (offsets) images.offsets = offsets;
+    dbg("art:", art.status, offsets ? `offsets for ${Object.keys(offsets).length} sheets` : "no offsets");
     updateStatus();
   }
   const reloadArt = () => (art.ready = loadArt());
@@ -356,7 +359,7 @@
     sync();
     const files = panel.querySelector("input[type=file]");
     files.addEventListener("change", async () => {
-      const found = [...files.files].map((f) => [/((?:units|fx|bg|hud|face)\/[a-z0-9_]+)\.png$/i.exec(f.webkitRelativePath || ""), f]).filter(([m]) => m);
+      const found = [...files.files].map((f) => [/((?:units|fx|bg|hud|face)\/[a-z0-9_]+)\.png$/i.exec(f.webkitRelativePath || "") || /^[^/]*\/(offsets)\.json$/.exec(f.webkitRelativePath || ""), f]).filter(([m]) => m);
       files.value = "";
       if (!found.length) return updateStatus("No art found. Pick the folder that contains units, fx, bg, hud and face.");
       try { await idb("readwrite", (st) => { found.forEach(([m, f]) => st.put(f, m[1])); }); } catch (e) { return updateStatus("Import failed: " + e); }

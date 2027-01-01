@@ -24,6 +24,7 @@ from templates import template  # noqa: E402
 
 ROOT, SITE, DIST = HERE.parent, HERE / "site", HERE / "dist"
 ART = ROOT / "assets"
+OFFSETS = ROOT / "engine" / "offsets.json"  # where custom art has its guns; tools/merge_offsets.py adds to it
 POWER = ROOT.parent / "power_animation" / "assets"
 POWER_FILES = ("bursts/*.png", "overlays/*.png", "sfx/*.ogg", "banner/**/*.png")  # what its script loads
 ARMY = re.compile(r"_(%s)(?=_|$)" % "|".join(sheets.ARMIES))
@@ -78,7 +79,7 @@ def pack_link(file, label):
 
 def downloads(names, kinds):
     armies = [a for a in sheets.ARMIES if any(split(n)[1] == a for n in names)]
-    pack("everything", pngs(names))
+    pack("everything", {**pngs(names), "offsets.json": OFFSETS.read_bytes()})
     for a in armies: pack("army_" + a, pngs(n for n in names if split(n)[1] == a))
     for u in sheets.UNITS: pack("unit_" + u, pngs(n for n in names if unit_of(n) == u))
     new = [a for a in sheets.ARMIES if a not in armies]
@@ -139,6 +140,7 @@ def main():
     for n in names:
         to = DIST / "art" / (n + ".png"); to.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(ART / (n + ".png"), to)
     power_art()
+    shutil.copyfile(OFFSETS, DIST / "art" / "offsets.json")
     shutil.copyfile(ROOT / "engine" / "battle-scene.js", DIST / "battle-scene.js")
     (DIST / "sheets.json").write_text(json.dumps({"armies": sheets.ARMIES, "units": sheets.UNITS, "kinds": kinds, "files": names}, separators=(",", ":")))
     fill = {**downloads(names, kinds), "GUIDE": guide(kinds), "ARMIES": ", ".join(f"<b>{a}</b> {esc(n)}" for a, n in sheets.ARMIES.items() if a != "unknown")}

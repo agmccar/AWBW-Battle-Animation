@@ -35,3 +35,6 @@ summary { cursor: pointer; }
 .pair > div + div { flex: 1 1 0; min-width: min(100%, 700px); max-width: 720px; }
 label { margin-right: 8px; }
 .packs { columns: 220px; max-width: 720px; }
+#offsets input { width: 4em; }
+.narrow, #offsets { max-width: 500px; } /* so that the battle form stays beside the scene */
+#offsets h3 { margin: 8px 0 4px; }

@@ -84,11 +84,13 @@ const Sprites = (() => {
   // ---- a zip without compression (PNGs are compressed already)
   const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1; return n >>> 0; });
   const crc32 = (bytes) => { let c = 0xffffffff; for (const b of bytes) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-  async function zip() {
+  async function zip(more = {}) { // more: other files to put in, name -> text
+    const files = new Map([...own].map(([name, { blob }]) => [name + ".png", blob]));
+    for (const [name, text] of Object.entries(more)) files.set(name, new Blob([text]));
     const parts = [], index = [];
     let at = 0;
-    for (const name of [...own.keys()].sort()) {
-      const path = new TextEncoder().encode(name + ".png"), data = new Uint8Array(await own.get(name).blob.arrayBuffer());
+    for (const name of [...files.keys()].sort()) {
+      const path = new TextEncoder().encode(name), data = new Uint8Array(await files.get(name).arrayBuffer());
       const head = (central) => { // the entry's own header, or its line in the index at the end
         const v = new DataView(new ArrayBuffer(central ? 46 : 30)), o = central ? 6 : 4;
         v.setUint32(0, central ? 0x02014b50 : 0x04034b50, true);
@@ -102,10 +104,29 @@ const Sprites = (() => {
       parts.push(head(false), path, data);
       at += 30 + path.length + data.length;
     }
-    const end = new DataView(new ArrayBuffer(22)), n = own.size, size = index.reduce((s, p) => s + p.byteLength, 0);
+    const end = new DataView(new ArrayBuffer(22)), n = files.size, size = index.reduce((s, p) => s + p.byteLength, 0);
     end.setUint32(0, 0x06054b50, true); end.setUint16(8, n, true); end.setUint16(10, n, true); end.setUint32(12, size, true); end.setUint32(16, at, true);
     return new Blob([...parts, ...index, end.buffer], { type: "application/zip" });
   }
 
-  return { own, load, put, remove, clear, dropped, pixels, crc32, zip, get kept() { return kept; } };
+  // The files in a zip, folders and hidden files left out. Reads our own and ordinary ones; anything else is an error
+  async function unzip(file) {
+    const v = new DataView(await file.arrayBuffer()), out = [];
+    let end = v.byteLength - 22;
+    while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) throw new Error("This is not a ZIP file");
+    for (let n = v.getUint16(end + 10, true), at = v.getUint32(end + 16, true); n > 0; n--) {
+      const how = v.getUint16(at + 10, true), size = v.getUint32(at + 20, true), long = v.getUint16(at + 28, true), from = v.getUint32(at + 42, true);
+      const name = new TextDecoder().decode(new Uint8Array(v.buffer, at + 46, long)).split("/").pop();
+      at += 46 + long + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+      if (!name || name.startsWith(".")) continue;
+      if ((how !== 0 && how !== 8) || v.getUint16(from + 6, true) & 1) throw new Error("The page cannot read this type of ZIP file");
+      let data = new Blob([new Uint8Array(v.buffer, from + 30 + v.getUint16(from + 26, true) + v.getUint16(from + 28, true), size)]);
+      if (how === 8) data = await new Response(data.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob();
+      out.push(new File([data], name));
+    }
+    return out;
+  }
+
+  return { own, load, put, remove, clear, dropped, pixels, crc32, zip, unzip, get kept() { return kept; } };
 })();

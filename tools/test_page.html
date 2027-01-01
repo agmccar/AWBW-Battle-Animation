@@ -126,6 +126,7 @@ async function pixels(src) {
 
 // every picture there is, so that armies with art of their own show it (D17)
 const listed = fetch("../assets/manifest.json").then((r) => r.json()).then(({ files }) => Object.fromEntries(files.map((f) => [f, true]))).catch(() => ({}));
+fetch("../engine/offsets.json").then((r) => r.json()).then((o) => { art.offsets = o; }).catch(() => {}); // D47
 let battle, battleName, plan, others = null, capture = null, t = 0, playing = false, ticket = 0;
 const SIDES = ["left", "right"];
 // The three views with a hidden side: the same battle normal, with its HP hidden and with the unit hidden

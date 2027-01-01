@@ -27,6 +27,9 @@
 <label>Speed <select id="speed"><option value="0.25">1/4</option><option value="0.5">1/2</option><option value="1" selected>1x</option><option value="2">2x</option></select></label>
 <label>Zoom <select id="zoom"><option value="1">1x</option><option value="2" selected>2x</option><option value="3">3x</option><option value="4">4x</option></select></label></p>
 <p><button id="gif" disabled>Download GIF</button> <span id="gif-note" role="status"></span></p>
+<h2>Effect positions</h2>
+<p class="narrow">If a muzzle flash or another effect is not at the gun of your sprite, move it here. A higher x moves it toward the enemy. A higher y moves it down. The unit is pixels.</p>
+<div id="offsets"></div>
 </div>
 <div>
 <h2>Battle</h2>
@@ -39,9 +42,9 @@
 <p id="note"></p>
 <p>The URL contains these settings as query parameters.</p>
 <div class="drop" id="drop">
-<p>Drop PNG files, Aseprite files or folders anywhere on this page. The file name tells the page which sheet to use. For example, <b>tank_rf.png</b> is the Red Fire tank. If a file has a different name, drop it on the correct sheet below.</p>
+<p>Drop PNG files, Aseprite files, ZIP files or folders anywhere on this page. The file name tells the page which sheet to use. For example, <b>tank_rf.png</b> is the Red Fire tank. If a file has a different name, drop it on the correct sheet below.</p>
 <p><button id="files">Choose files...</button> <button id="folder">Choose a folder...</button>
-<input type="file" id="files-in" accept=".png,image/png,.aseprite,.ase" multiple hidden><input type="file" id="folder-in" webkitdirectory multiple hidden></p>
+<input type="file" id="files-in" accept=".png,image/png,.aseprite,.ase,.zip,.json" multiple hidden><input type="file" id="folder-in" webkitdirectory multiple hidden></p>
 </div>
 <div id="log" role="status"></div>
 </div>
@@ -61,6 +64,7 @@
 
 <script src="battle-scene.js"></script>
 <script src="sprites.js"></script>
+<script src="offsets.js"></script>
 <script src="aseprite.js"></script>
 <script src="gif.js"></script>
 <script src="tester.js"></script>
