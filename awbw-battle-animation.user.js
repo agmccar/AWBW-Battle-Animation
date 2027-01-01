@@ -50,6 +50,8 @@
  *
  *            and dived: true for a submerged sub, which only subs and cruisers can attack
  *
+ *            hidden: "hp" if the viewer may see the unit but not its HP (AWBW's Sonja), D44, or "unit" if they may not see it at all (fog), D45
+ *
  * All of Advance Wars 2's units are here, and the six AWBW took from Advance Wars: Dual Strike: megatank, piperunner, stealth, blackbomb, blackboat, carrier.
  *
  * SOURCES
@@ -161,7 +163,7 @@
  *   D17 The 15 armies AW2 doesn't have use the "unknown" army's pictures wherever they have no art of their own: soldiers, units, HP strip,
  *       cities and HQ. Those are Orange Star's with every visible pixel in #000000, or #808080 for cities and HQ (tools/unknown_army.py), so missing art is plain to see.
  *       It goes picture by picture: add units/tank_rf and Red Fire's tank is its own while the rest stays black. Muzzle
- *       flashes, recoil and the like are always Orange Star's, so their art needs its guns in the same places. Facing (D2) is their own.
+ *       flashes, recoil and the like are Orange Star's; art with its guns elsewhere can move them (D47). Facing (D2) is their own.
  *   D18 On a mountain, groups of 1 to 4 stand in different places when attacking (seen on the left) and defending (seen on the right) [p5_high_hp].
  *       It could depend on the side instead of the role; we go by the role.
  *   D19 A mech firing down from a mountain: only Orange Star's was recorded, attacking. The flash's place is assumed to follow the gun in the other nations.
@@ -201,6 +203,20 @@
  *   D42 A hidden Stealth looks like a visible one, as in DS.
  *   D43 The missiles of a Carrier and a Stealth fly until they are out of the picture. AW2's own (missile trucks, rockets, fighters, battle copters, cruisers) mostly
  *       vanish up to some 50 px before the edge, as on the cartridge.
+ *   AWBW only:
+ *   D44 Hidden HP (Sonja): AW2 has nothing like it. The unit is planned as 100 -> 100, or 100 -> 0 if it is destroyed, so figures, shots and
+ *       hits don't tell its HP; the strip has no number and grain for a bar. The unit is drawn solid and its half looks
+ *       like a worn video tape. The other unit is shown as it is, and so is whether there is a counterattack.
+ *       The tape is a fake feed of an army at full strength: while it shows, all figures stand, even if the unit is destroyed (author, 2026-12-31).
+ *   D45 Hidden unit (fog, e.g. an artillery out of sight): TV noise instead of its half and in its bar, whatever happens to it, with a "no signal" sign. No number.
+ *       The strip shows the CO and stars it is given: leave out what the viewer may not know.
+ *   D46 A unit with hidden HP that is destroyed (author, 2026-12-31): the tape, with everybody standing, gives way to D45's "no signal" at frame 200, and from
+ *       frame 240 its half is shown clearly, with an empty bar, a 0 and whatever is left of the real scene. The frames are the same for every unit, so
+ *       one that is hit late (by artillery, say) or goes down slowly (a bomber, a ship) is still seen for a while.
+ *   D47 Effect offsets, for custom art (author, 2026-12-31): art.offsets moves what comes from a unit's own weapons, and its dust, by whole pixels. The cartridge has
+ *       places per nation too, for its own five (MUZZLE, VEHICLE_MUZZLE, ...); offsets are added to those. Any army can have them. They count only
+ *       while the army's own sheet is on screen: the "unknown" one has its guns where Orange Star's are. What happens on the enemy's half never moves.
+ *       A rocket or shell ends at the same frame as ever, so one moved far back can vanish sooner before the middle line.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -769,6 +785,7 @@
     if (shoots) order.forEach((f, k) => { fireAt[f] = start + SHOOTER_EVERY * k; });
     const damage = s.hp - s.hpAfter, shift = attacking && !indirect(s) && !air && !sea ? 9 : 0, kicks = [];
     // The defender's shots stay hidden behind its sea until the attacker has finished firing [p4_sub6_cruiser9] [p5_cruiser1_sub_3] [p5_hp_sub_20]
+    const arriving = clips.length; // the clips so far are the enemy's shots; the rest are this side's own (D47)
     const quiet = attacking ? 0 : foe.weapon === "torpedo" ? w.at + TUBES[foes - 1] + 42 : foe.weapon === "cruise" ? w.at + 6 * foes + 18 : 0;
     if (sea && shoots) for (let k = 0; k < s.shooters; k++) { // a ship fires as often as a group of its HP would
       // Newer smoke and flashes aren't always in front: they take whatever sprites are free. depth: the order seen with five shots
@@ -804,6 +821,7 @@
       if (s.weapon === "jet") { add("jet_back"); add("jet_rocket"); clips[clips.length - 1].depth -= 1; }
       if (s.weapon === "bombs") for (let k = 0; k < s.shooters; k++) clips.push({ clip: attacking ? "bomb_out" : "bomb_down", t: fireAt[f] + 10 * k, x: 0, y: k === 2 ? 6 : 0, depth: -99 });
     }
+    for (const c of clips.slice(arriving)) c.own = true;
     // A launch shakes the rockets' own side too, from 2 frames before the first
     if (SALVO.has(s.weapon) && s.unit !== "piperunner") for (const f in fireAt) hops.push(fireAt[f] - 2);
     const inPlace = { ...s, name, attacking, n, vehicle, shift, aim: GUNFIRE.has(s.weapon) ? aimOf(s, foe) : "level", spots, falls, fireAt, damage, single, air, hover, placeOf, order, unseen: (single && big.unseen) || [] };
@@ -813,8 +831,11 @@
   // Aircraft are over the clouds wherever they are, without defence stars. Ships are at sea, also on a reef, in a port or on a shoal [p5_ship_9] [p5_ship_11] [p5_ship_13]
   const inSky = (s) => (isShip(s.unit) ? { ...s, bg: "sea" } : flies(s.unit) ? { ...s, bg: "sky", stars: s.stars === null || s.stars === undefined ? s.stars : 0 } : s);
 
+  // What may be shown of a unit with hidden HP: a full one that survives or is destroyed (D44, D45)
+  const masked = (s) => (s.hidden ? { ...s, hp: 100, hpAfter: s.hpAfter > 0 ? 100 : 0 } : s);
+
   function plan(b) {
-    const attL = b.attacker === "left", side = { left: inSky(b.left), right: inSky(b.right) };
+    const attL = b.attacker === "left", side = { left: masked(inSky(b.left)), right: masked(inSky(b.right)) };
     const att = attL ? side.left : side.right, def = attL ? side.right : side.left;
     // Only the defender's survivors shoot back. No counterattack after a kill [p1_kill]. D5
     const arms = { a: weaponOf(att, def), d: weaponOf(def, att) };
@@ -822,7 +843,12 @@
     const a = { ...att, weapon: arms.a, shooters: figures(att.hp) }, d = { ...def, weapon: arms.d, shooters: counter ? figures(def.hpAfter) : 0 };
     const pa = planSide(attL ? "left" : "right", a, true, d), pd = planSide(attL ? "right" : "left", d, false, a);
     const [bgL, bgR] = pictures(b);
-    return { odd: b.odd, left: { ...(attL ? pa : pd), rotor: b.rotor, lap: b.lap, picture: bgL }, right: { ...(attL ? pd : pa), rotor: b.rotor, lap: b.lap, picture: bgR } };
+    // healthy: what the tape shows of a unit that is really destroyed: the same shots, but nobody falls (D44)
+    const finish = (planned, given, attacking, foe, picture) => {
+      const more = { rotor: b.rotor, lap: b.lap, picture };
+      return { ...planned, ...more, ...(given.hidden === "hp" && given.hpAfter <= 0 && { healthy: { ...planSide(planned.name, { ...given, hpAfter: given.hp }, attacking, foe), ...more } }) };
+    };
+    return { odd: b.odd, left: attL ? finish(pa, a, true, d, bgL) : finish(pd, d, false, a, bgL), right: attL ? finish(pd, d, false, a, bgR) : finish(pa, a, true, d, bgR) };
   }
   // Some backgrounds have a second picture, used on the right: city beside city, whoever owns them [p3_both], mountain beside mountain
   // [p5_high_high], and wood beside mountain [p2_bg_03_04] [p5_rain] [p5_snow]. D12
@@ -865,16 +891,71 @@
   const hopAt = (s, t) => jumpAt(s, t) * (s.vehicle ? s.vehicle.hop : 1);
   const cellOf = (steps, u) => { let now = null; for (const st of steps) if (u >= st[0]) now = st; return now && now[1] >= 0 ? now : null; };
 
-  function sprites(s, t) {
+  // ---- offsets (D47). art.offsets: { "tank_rf": { cannon: [x, y], gun: [x, y], gun_up: [x, y], dust: [x, y] }, ... }, x towards the enemy, y down
+  const EFFECT = { gun: "gun", flak: "gun", copter_gun: "gun", cruiser_gun: "gun", cannon: "cannon", broadside: "cannon", shell: "cannon", bazooka: "bazooka", rockets: "rockets",
+    missiles: "missiles", copter_missiles: "missiles", jet: "missiles", cruise: "missiles", torpedo: "torpedo", bombs: "bombs" }; // by weapon
+  const effectOf = (s) => (s.unit === "piperunner" ? "cannon" : EFFECT[s.weapon]);
+  // What can be moved for a unit. A mech with its machine gun is an infantry soldier
+  function effects(unit) {
+    if (unit === "infantry") return ["gun", "gun_up", "gun_down", "casing", "casing_up", "casing_down"];
+    if (unit === "mech") return ["bazooka"];
+    const v = VEHICLES[unit];
+    if (!v || v.unarmed) return [];
+    const main = effectOf({ unit, weapon: v.main }), gun = v.gun || main === "gun";
+    return [...(!main || main === "gun" ? [] : [main]), ...(gun ? ["gun"] : []), ...(gun && !v.sea ? ["gun_up"] : []), ...(v.indirect || v.air || v.sea ? [] : ["dust"])];
+  }
+  const entryOf = (s) => `${SOLDIERS.has(s.unit) ? (s.weapon === "bazooka" ? "mech" : "infantry") : s.unit}_${codeOf(s.army)}`;
+  const aimEnd = (s) => (turnsGun(s.unit, s.aim) ? `_${s.aim}` : ""); // a mech firing down keeps its gun level (D19)
+  // The sheet on screen while the effect shows
+  function sheetWith(s, effect) {
+    if (!s.vehicle) return turnsGun(s.unit, s.aim) ? aimSheet(s) : unitSheet(s);
+    if (s.sea || s.air) return `units/${s.unit}${s.dived ? "_dive" : ""}_${codeOf(s.army)}${s.unit === "bcopter" && s.aim === "up" ? "_up" : ""}`;
+    return vehicleSheet(s) + (s.aim === "up" && !s.vehicle.ds && effect !== "dust" ? "_up" : "");
+  }
+  const isOffset = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger);
+  // An aim without an offset of its own uses the level one, and a casing without one goes with its flash
+  function offsetOf(s, art, effect) {
+    const own = art.offsets && art.offsets[entryOf(s)];
+    if (!own || !art[sheetWith(s, effect)]) return [0, 0];
+    const end = aimEnd(s), names = effect === "gun" ? ["gun" + end, "gun"] : effect === "casing" ? ["casing" + end, "casing", "gun" + end, "gun"] : [effect];
+    const found = names.find((n) => isOffset(own[n]));
+    return found ? own[found] : [0, 0];
+  }
+  // For a tool that sets offsets: what a planned side's entry is called and, for each effect, whether this battle shows it, a frame where it can be seen
+  // (bombs and some dust come out from behind the unit), and the sheet it goes with
+  function movable(s) {
+    const entry = entryOf(s), list = effects(entry.slice(0, entry.lastIndexOf("_"))), main = effectOf(s), end = main === "gun" ? aimEnd(s) : "", pick = (e) => (list.includes(e + end) ? e + end : e);
+    const now = s.shooters ? [pick(main), ...(!s.vehicle && main === "gun" ? [pick("casing")] : [])] : [], clips = s.clips.filter((c) => c.own);
+    const first = clips.length ? Math.min(...clips.map((c) => Math.max(c.t + CLIPS[c.clip].steps.find((st) => st[1] >= 0)[0], c.from || 0))) : Math.min(...Object.values(s.fireAt));
+    return { entry, effects: list.map((key) => (key === "dust" ? { key, used: !!s.shift, at: RUN_AT + (s.vehicle.ds ? 9 : 1), sheet: sheetWith(s, key) } : { key, used: now.includes(key), at: first + (main === "bombs" ? 40 : 4), sheet: sheetWith(s, key) })) };
+  }
+  // What is wrong with a set of offsets, as a list of texts
+  function offsetProblems(offsets) {
+    if (!offsets || typeof offsets !== "object" || Array.isArray(offsets)) return ["not a list of sheets"];
+    const out = [];
+    for (const [entry, own] of Object.entries(offsets)) {
+      const [, unit, army] = /^([a-z]+)_([a-z]+)$/.exec(entry) || [], can = effects(unit);
+      if (!can.length || !Object.values(ARMY_NAMES).includes(army)) { out.push(`${entry}: no such unit and army, or nothing to move`); continue; }
+      if (!own || typeof own !== "object" || Array.isArray(own)) { out.push(`${entry}: no effects in it`); continue; }
+      for (const [key, v] of Object.entries(own)) {
+        if (!can.includes(key)) out.push(`${entry}: no effect called ${key} (there are ${can.join(", ")})`);
+        else if (!isOffset(v)) out.push(`${entry} ${key}: needs two whole numbers, [x, y]`);
+      }
+    }
+    return out;
+  }
+
+  // move(effect): its offset, [x, y]
+  function sprites(s, t, move) {
     if (t < 1) return [];
     const out = [], dx = s.sea ? 0 : s.air ? (s.attacking && !s.single ? Math.min(0, t - 51) : 0) : s.attacking && s.shift ? -9 - enter(t) : 0; // aircraft arrive 1 px a frame
-    if (s.air) aircraft(s, t, out);
+    if (s.air) aircraft(s, t, out, move);
     else if (s.sea) ship(s, t, out);
-    else (s.vehicle ? (s.vehicle.ds ? giant : vehicles) : soldiers)(s, t, dx, out);
+    else (s.vehicle ? (s.vehicle.ds ? giant : vehicles) : soldiers)(s, t, dx, out, move);
     incoming(s, t, dx, out);
     for (const c of s.clips) {
-      const def = CLIPS[c.clip], st = cellOf(def.steps, t - c.t);
-      if (st && !(t < c.from) && c.x + def.x + (st[2] || 0) <= (def.upTo || W)) out.push({ img: `fx/${def.img || c.clip}`, sx: st[1] * def.w, w: def.w, h: def.h, x: c.x + def.x + (st[2] || 0), y: c.y + def.y + (st[3] || 0) + (c.hops ? (s.sea ? jumpAt(s, t) : hopAt(s, t)) >> 1 : c.shakes ? hopAt(s, t) : 0), depth: c.depth, glass: def.glass });
+      const def = CLIPS[c.clip], st = cellOf(def.steps, t - c.t), [ox, oy] = c.own ? move(effectOf(s)) : [0, 0];
+      if (st && !(t < c.from) && c.x + def.x + (st[2] || 0) <= (def.upTo || W)) out.push({ img: `fx/${def.img || c.clip}`, sx: st[1] * def.w, w: def.w, h: def.h, x: c.x + def.x + (st[2] || 0) + ox, y: c.y + def.y + (st[3] || 0) + oy + (c.hops ? (s.sea ? jumpAt(s, t) : hopAt(s, t)) >> 1 : c.shakes ? hopAt(s, t) : 0), depth: c.depth, glass: def.glass });
     }
     // Explosions are in front of everything until the last shots of the volley land, then behind the vehicle they are at (sprite priorities
     // in [p1_mech_tank] [p4_tank_4_5]); shells' stay in front
@@ -909,8 +990,8 @@
 
   // The crew has a pose of its own if it is going to use the machine gun, from the first frame [p1_tank_inf]
   const vehicleSheet = (s) => `units/${s.unit}${s.weapon === "gun" && s.vehicle.main ? "_gun" : ""}_${codeOf(s.army)}`;
-  function vehicles(s, t, dx, out) {
-    const nation = measuredAs(s.army), sheet = vehicleSheet(s), dust = s.vehicle.heavy ? "dust_heavy" : "dust", [bw, bh, bx, by] = s.vehicle.box || [64, 64, 24, 12], order = SHOOT[s.name][s.n] || [], hop = hopAt(s, t);
+  function vehicles(s, t, dx, out, move) {
+    const [dustX, dustY] = move("dust"), [gunX, gunY] = move("gun"), nation = measuredAs(s.army), sheet = vehicleSheet(s), dust = s.vehicle.heavy ? "dust_heavy" : "dust", [bw, bh, bx, by] = s.vehicle.box || [64, 64, 24, 12], order = SHOOT[s.name][s.n] || [], hop = hopAt(s, t);
     if (s.vehicle.crew && s.attacking && nation !== "bh") out.push(mover(`units/${s.unit}_crew_${codeOf(s.army)}`, 0, 32, s.vehicle.crew[0], s.vehicle.crew[1] + hop, 200));
     s.spots.forEach(([x0, y0], f) => {
       if (s.falls[f] !== undefined && t >= s.falls[f]) return;
@@ -918,11 +999,11 @@
       const run = RUN_AT + 5 * order.indexOf(f), u = t - s.fireAt[f], x = x0 + dx;
       if (s.shift && t >= run) {
         const d = t - run;
-        if (d < 50) { cell = (d >> 1) % 4; out.push(mover("fx/" + dust, cell * 32, 32, x - (s.vehicle.heavy ? 40 : 31), y0 + 16, y0 + 12)); }
+        if (d < 50) { cell = (d >> 1) % 4; out.push(mover("fx/" + dust, cell * 32, 32, x - (s.vehicle.heavy ? 40 : 31) + dustX, y0 + 16 + dustY, y0 + 12)); }
         else {
           if (d < 60) [, cell, back] = phase(BRAKE, d - 50);
           const st = cellOf(CLIPS.dust.steps, d);
-          if (st) out.push(mover("fx/" + dust, st[1] * 32, 32, x - (s.vehicle.heavy ? 40 : 31), y0 + 16, y0 + 12));
+          if (st) out.push(mover("fx/" + dust, st[1] * 32, 32, x - (s.vehicle.heavy ? 40 : 31) + dustX, y0 + 16 + dustY, y0 + 12));
         }
       }
       if (u >= 0) {
@@ -931,8 +1012,8 @@
         if (s.weapon === "cannon" && s.vehicle.heavy) back = HEAVY_RECOIL[cell] || 0;
         if (s.weapon === "flak" && u < 60 && u % 8 < 4) {
           const up = s.aim === "up", [mx, my] = up ? RAISED_MUZZLE.antiair[nation] : VEHICLE_MUZZLE[s.unit].flak[nation], second = FLAK_FLASH[s.aim][u >> 3];
-          if (up) out.push(mover("fx/tank_mg_up", second ? 0 : 16, 16, x + mx + 4 * second, y0 + my - 5 * second, y0 + 12));
-          else out.push({ img: "fx/tank_mg", sx: second ? 0 : 16, w: 16, h: 18, x: x + mx + 4 * second, y: y0 + my - 5 * second - 2, depth: y0 + 12 });
+          if (up) out.push(mover("fx/tank_mg_up", second ? 0 : 16, 16, x + mx + 4 * second + gunX, y0 + my - 5 * second + gunY, y0 + 12));
+          else out.push({ img: "fx/tank_mg", sx: second ? 0 : 16, w: 16, h: 18, x: x + mx + 4 * second + gunX, y: y0 + my - 5 * second - 2 + gunY, depth: y0 + 12 });
         }
         else if (s.weapon === "gun" && u < SHOTS * SHOT_EVERY) {
           // the flash falls one frame behind the crew's jerks after the second shot, which has an extra frame [p1_tank_inf]
@@ -940,8 +1021,8 @@
           if (u % SHOT_EVERY >= 4) cell = 5;
           if (up && s.unit !== "neotank") {
             const shot = u >> 3;
-            if (u % SHOT_EVERY < 4) out.push(mover("fx/tank_mg_up", (shot % 2) * 16, 16, x + mx + 2 * (shot % 2), y0 + my, y0 + 12));
-          } else if (!late || u === 12) out.push({ img: "fx/tank_mg", sx: (late ? 2 : shot % 2) * 16, w: 16, h: 18, x: x + mx, y: y0 + my - 2, depth: y0 + 12 });
+            if (u % SHOT_EVERY < 4) out.push(mover("fx/tank_mg_up", (shot % 2) * 16, 16, x + mx + 2 * (shot % 2) + gunX, y0 + my + gunY, y0 + 12));
+          } else if (!late || u === 12) out.push({ img: "fx/tank_mg", sx: (late ? 2 : shot % 2) * 16, w: 16, h: 18, x: x + mx + gunX, y: y0 + my - 2 + gunY, depth: y0 + 12 });
         } else if (s.weapon === "gun") cell = 5;
       }
       if (s.aim === "up" && s.weapon === "flak") { img = `${sheet}_up`; if (u >= 60) cell = 0; } else if (s.aim === "up" && (!s.shift || t >= run + 60)) {
@@ -954,7 +1035,7 @@
   }
 
   // Dual Strike's Mega Tank and Piperunner: one drawing (D36, D40). Cells: 0 still; Mega Tank 1-5 the barrel that fires, with the machine gun 1-2; Piperunner 1-2 recoil
-  function giant(s, t, dx, out) {
+  function giant(s, t, dx, out, move) {
     if (s.falls[0] !== undefined && t >= s.falls[0]) return;
     const [x0, y0] = s.spots[0], [w, h] = s.vehicle.box, u = t - s.start, d = t - RUN_AT, n = s.shooters, x = x0 + dx, y = y0 + hopAt(s, t);
     let cell = 0, back = 0, shake = 0;
@@ -962,7 +1043,8 @@
       if (d < 50) shake = (d >> 1) % 2;
       else if (d < 60) back = phase(BRAKE, d - 50)[2];
       const c = d < 50 ? (d >> 1) % 4 : (cellOf(CLIPS.dust.steps, d) || [])[1];
-      if (c !== undefined) for (const [bx, by] of [[-22, 84], [-4, 94]]) out.push(mover("fx/dust_heavy", c * 32, 32, x + bx, y0 + by, y0 + by / 100));
+      const [ox, oy] = move("dust");
+      if (c !== undefined) for (const [bx, by] of [[-22, 84], [-4, 94]]) out.push(mover("fx/dust_heavy", c * 32, 32, x + bx + ox, y0 + by + oy, y0 + by / 100));
     }
     if (n && u >= 0) {
       const k = Math.floor(u / 5), v = u - 10 * Math.floor(u / 10);
@@ -1009,7 +1091,7 @@
   }
 
   // Bombers and transport copters, or up to five fighters or copters
-  function aircraft(s, t, out) {
+  function aircraft(s, t, out, move) {
     const nation = measuredAs(s.army), sheet = `units/${s.unit}_${codeOf(s.army)}`, [w, h, bx, by] = s.vehicle.box, gun = s.weapon === "copter_gun", raised = s.aim === "up";
     s.spots.forEach(([, y0], f) => {
       const { x, y: level, pale, lost } = s.placeOf(f, t), y = level + hopAt(s, t); // lost: when it explodes
@@ -1027,14 +1109,14 @@
       for (const at of [...(gun ? [...(s.attacking ? [-14] : []), -4, 51] : [0]).map((d) => s.fireAt[f] + d), lost]) if (t >= at) from = at;
       if ((t - from + 4) % 4 >= 2) put(sheet, jet ? 2 : 1, y0 + 0.1);
       if (firing) {
-        const second = (u >> 3) % 2, [mx, my] = COPTER_MUZZLE[raised ? "up" : "level"][nation];
-        out.push({ img: "fx/tank_mg", sx: second * 16, w: 16, h: 18, x: x + mx + second, y: y + my - second - 2, depth: y0 + 0.2 });
+        const second = (u >> 3) % 2, [mx, my] = COPTER_MUZZLE[raised ? "up" : "level"][nation], [ox, oy] = move("gun");
+        out.push({ img: "fx/tank_mg", sx: second * 16, w: 16, h: 18, x: x + mx + second + ox, y: y + my - second - 2 + oy, depth: y0 + 0.2 });
       }
     });
   }
 
-  function soldiers(s, t, dx, out) {
-    const level = s.aim === "level", turned = turnsGun(s.unit, s.aim), sheet = unitSheet(s), muzzle = muzzleOf(s), bazooka = s.weapon === "bazooka", hop = hopAt(s, t);
+  function soldiers(s, t, dx, out, move) {
+    const [gunX, gunY] = move("gun"), [caseX, caseY] = move("casing"), level = s.aim === "level", turned = turnsGun(s.unit, s.aim), sheet = unitSheet(s), muzzle = muzzleOf(s), bazooka = s.weapon === "bazooka", hop = hopAt(s, t);
     const order = (SHOOT[s.name][s.n] || []);
     s.spots.forEach(([x0, y0], f) => {
       const fell = s.falls[f] !== undefined && t >= s.falls[f] ? t - s.falls[f] : -1;
@@ -1048,15 +1130,15 @@
       }
       out.push(mover(turned && t >= at - 22 ? aimSheet(s) : sheet, pose(s, f, order.indexOf(f), t) * 32, 32, x + kx, y + ky + hop, y0));
       if (at === undefined) return;
-      if (level && t >= at - 22 && t < at) out.push(mover("fx/mg", 160, 8, x + muzzle.speck[0], y + muzzle.speck[1], y0 + 8));
+      if (level && t >= at - 22 && t < at) out.push(mover("fx/mg", 160, 8, x + muzzle.speck[0] + gunX, y + muzzle.speck[1] + gunY, y0 + 8));
       if (u < 0 || u >= SHOTS * SHOT_EVERY) return;
       const shot = Math.floor(u / SHOT_EVERY);
       if (u % SHOT_EVERY < 4) {
-        if (level) out.push(mover("fx/mg", (shot % 2) * 16, 16, x + muzzle.flash[0] + (shot % 2), y + muzzle.flash[1], y0 + 1));
-        else out.push(mover("fx/mg_aim", ((s.aim === "down" ? 2 : 0) + (shot % 2)) * 16, 16, x + muzzle.flash[0] + (s.aim === "up" ? shot % 2 : 0), y + muzzle.flash[1], y0 + 1));
+        if (level) out.push(mover("fx/mg", (shot % 2) * 16, 16, x + muzzle.flash[0] + (shot % 2) + gunX, y + muzzle.flash[1] + gunY, y0 + 1));
+        else out.push(mover("fx/mg_aim", ((s.aim === "down" ? 2 : 0) + (shot % 2)) * 16, 16, x + muzzle.flash[0] + (s.aim === "up" ? shot % 2 : 0) + gunX, y + muzzle.flash[1] + gunY, y0 + 1));
       }
       const step = Math.floor(u / 4), [cell, cx, cy] = step === 11 ? [5, 2, 2] : (s.aim === "down" ? CASING_DOWN : CASING)[step % 4];
-      out.push(mover("fx/mg", cell * 16, 16, x + muzzle.casing[0] + cx, y + muzzle.casing[1] + cy, y0 + 2));
+      out.push(mover("fx/mg", cell * 16, 16, x + muzzle.casing[0] + cx + caseX, y + muzzle.casing[1] + cy + caseY, y0 + 2));
     });
   }
 
@@ -1100,19 +1182,88 @@
     }
   }
 
+  // TV noise (D45): grey, 1 px grain, new every 4 frames. It depends on place and frame only, so a frame always looks the same.
+  function noise(X, Y, t) {
+    let h = Math.imul(X + 1, 0x9e3779b1) ^ Math.imul(Y + 1, 0x85ebca6b) ^ Math.imul((t >> 2) + 1, 0xc2b2ae35);
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+    return 24 + (((h ^ (h >>> 15)) >>> 27) * 6); // 24 to 210
+  }
+  function snow(px, side, t, x, y, w, h) { // x as in blit
+    for (let Y = Math.max(0, y); Y < Math.min(H, y + h); Y++) for (let lx = Math.max(0, x); lx < Math.min(HALF, x + w); lx++) {
+      const X = side === "right" ? W - 1 - lx : lx, q = (Y * W + X) * 4;
+      px[q] = px[q + 1] = px[q + 2] = noise(X, Y, t);
+    }
+  }
+  // A worn video tape (D44) over what has been drawn of one half. Like noise() it depends on place and frame only. Whole pixels and rows, no blur.
+  const TAPE = {
+    band: { every: 294, height: 11, speed: 0.75 }, // tracking band: rolls up from the bottom, px per frame; 228 frames to cross, then 66 without it
+  };
+  const GREYS = [40, 104, 168, 232];
+  function chance(a, b, c) { // 0 to 1
+    let h = Math.imul(a + 1, 0x9e3779b1) ^ Math.imul(b + 1, 0x85ebca6b) ^ Math.imul(c + 1, 0xc2b2ae35);
+    h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+    return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+  }
+  const grain = (X, Y, t) => GREYS[Math.floor(chance(X >> 1, Y, Math.floor(t / 3)) * 4)]; // 2 px wide, new every 3 frames
+  function tapeBar(px, side, t, x, y, w, h) { // the HP bar filled with the tape's grain; x as in blit
+    for (let Y = y; Y < y + h; Y++) for (let lx = Math.max(0, x); lx < Math.min(HALF, x + w); lx++) {
+      const X = side === "right" ? W - 1 - lx : lx, q = (Y * W + X) * 4;
+      px[q] = px[q + 1] = px[q + 2] = grain(X, Y, t);
+    }
+  }
+  function tape(px, side, t) {
+    const right = side === "right", x0 = right ? W - HALF : 0, src = px.slice(), late = right ? 0 : 19, { band } = TAPE; // late: two hidden halves don't move together
+    const top = Math.floor(H - ((t + late) % band.every) * band.speed);
+    for (let Y = 0; Y < H; Y++) {
+      const wobble = chance((Y + (t >> 2)) >> 3, x0, 1), torn = Y >= top && Y < top + band.height;
+      const dx = torn ? 4 + Math.floor(chance(Y >> 1, x0, t >> 1) * 5) : wobble < 0.25 ? -1 : wobble > 0.75 ? 1 : 0;
+      const at = (x, c) => src[(Y * W + x0 + Math.max(0, Math.min(HALF - 1, x - dx))) * 4 + c];
+      for (let x = 0; x < HALF; x++) {
+        const q = (Y * W + x0 + x) * 4;
+        let rgb = [at(x - 1, 0), at(x, 1), at(x + 1, 2)]; // red and blue a pixel off to either side
+        if (torn && chance((x0 + x) >> 1, Y, 1000 + (t >> 1)) < 0.35) rgb = Array(3).fill(grain(x0 + x, Y, t));
+        const grey = (rgb[0] * 5 + rgb[1] * 9 + rgb[2] * 2) >> 4;
+        for (let c = 0; c < 3; c++) {
+          let v = (rgb[c] * 3 + grey) >> 2; // a little washed out
+          if (Y & 1) v = (v * 13) >> 4; // scanlines
+          px[q + c] = (v & 0xf8) | (v >> 5); // the GBA's 5 bits per colour
+        }
+      }
+    }
+    // Dropouts: up to 5 short dashes, new every 3 frames
+    for (let k = 0, u = Math.floor(t / 3); k < 5; k++) {
+      if (chance(k, x0, 2000 + u) < 0.4) continue;
+      const Y = Math.floor(chance(k, x0, 3000 + u) * H), x = Math.floor(chance(k, x0, 4000 + u) * HALF), long = 4 + Math.floor(chance(k, x0, 5000 + u) * 15), v = GREYS[k % 2 ? 2 : 3];
+      for (let i = x; i < Math.min(HALF, x + long); i++) { const q = (Y * W + x0 + i) * 4; px[q] = px[q + 1] = px[q + 2] = v; }
+    }
+  }
+  function noSignal(px, s, art, t) {
+    snow(px, s.name, t, 0, 0, HALF, H);
+    const sign = art["hud/no_signal"]; // centred in the half, wherever the strip is
+    if (sign) blit(px, s.name, sign, 0, 0, sign.width, sign.height, (s.name === "right" ? W - HALF : 0) + ((HALF - sign.width) >> 1), (H - sign.height) >> 1, true);
+  }
+
+  // What hides a side at frame t: "hp" (tape), "unit" (no signal) or nothing. It only changes when a unit with hidden HP is destroyed (D46)
+  const SIGNAL = { lost: 200, back: 240 };
+  function coverOf(s, t) {
+    if (s.hidden !== "hp" || s.hpAfter > 0 || t < SIGNAL.lost) return s.hidden;
+    return t < SIGNAL.back ? "unit" : undefined;
+  }
+
   // Face, bar, number and stars. The strip and bar are mirrored on the right; the number and stars are not. The bar loses 1 px per 2 HP.
   const stripOf = (s, L) => `hud/strip_${codeOf(s.army)}${s.air ? "_air" : ""}_${L}`;
   function drawStrip(px, s, art, t) {
     const off = slide(t);
     if (off >= 119) return;
-    const hp = hpAt(s, t - 1), right = s.name === "right", dir = right ? off : -off;
+    const cover = coverOf(s, t), hp = s.hidden && !cover ? 0 : hpAt(s, t - 1), right = s.name === "right", dir = right ? off : -off;
     const L = right ? "R" : "L", at = s.air ? { strip: 130, face: 136, bar: 145, digits: 112, stars: 118 } : { strip: 0, face: 8, bar: 9, digits: 24, stars: 30 }; // an aircraft's strip is at the bottom
     const strip = picture(art, stripOf(s, L)), face = art[`face/${s.co}`];
     if (strip) blit(px, s.name, strip, 0, 0, strip.width, strip.height, -off, at.strip);
     if (face) blit(px, s.name, face, 0, 0, face.width, face.height, -off, at.face); // D10
     const bar = art["hud/bar_empty"], gone = 50 - Math.floor(hp / 2);
-    if (bar && gone > 0) blit(px, s.name, bar, 0, 0, gone, bar.height, 53 - off, at.bar);
-    blit(px, s.name, art["hud/digits"], digit(hp) * 56, 0, 56, 24, (right ? 124 : 60) + dir, at.digits, true);
+    if (bar && cover) (cover === "unit" ? snow : tapeBar)(px, s.name, t, 53 - off, at.bar, bar.width, bar.height);
+    else if (bar && gone > 0) blit(px, s.name, bar, 0, 0, gone, bar.height, 53 - off, at.bar);
+    if (!cover) blit(px, s.name, art["hud/digits"], digit(hp) * 56, 0, 56, 24, (right ? 124 : 60) + dir, at.digits, true);
     if (s.stars !== null && s.stars !== undefined) blit(px, s.name, art[`hud/stars_${L}`], Math.min(4, s.stars) * 52, 0, 52, 18, (right ? 188 : 0) + dir, at.stars, true);
   }
 
@@ -1123,12 +1274,21 @@
     for (let i = 3; i < px.length; i += 4) px[i] = 255;
     const evy = fade(t);
     if (evy >= 16) return px;
-    for (const s of [p.left, p.right]) {
+    const blinkOn = t % 2 === (p.odd ? 1 : 0);
+    const paint = (s) => {
       // The sky slides past until the closing fade and repeats after 256 px [p4_fighter9_fighter9]
       const bg = picture(art, `bg/${s.picture}`), far = s.air || s.sea, wide = far ? 256 : 128, x = far ? -Math.min(151, Math.max(0, (t - 14) >> 1)) - (s.name === "right" ? 16 : 0) : s.shift ? -scroll(t) : 0, jump = jumpAt(s, t);
       for (const y of jump < 0 ? [0, jump / 2] : [jump / 2]) for (const again of far ? [0, wide] : [0]) blit(px, s.name, bg, 0, 0, wide, bg ? bg.height : 0, x + again, y); // the first fills the rows uncovered below
       if (s.unit === "piperunner") blit(px, s.name, art["bg/pipe"], 0, 0, 128, 164, 0, jump / 2); // D39
-      for (const o of sprites(s, t)) if (soft || !o.blink || t % 2 === (p.odd ? 1 : 0)) blit(px, s.name, picture(art, o.img), o.sx, 0, o.shown || o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink, o.glass);
+      for (const o of sprites(s, t, (effect) => offsetOf(s, art, effect))) if (soft || !o.blink || blinkOn) blit(px, s.name, picture(art, o.img), o.sx, 0, o.shown || o.w, o.h, o.x, o.y, o.raw, o.pale, soft && o.blink, o.glass);
+    };
+    for (const s of [p.left, p.right]) {
+      const cover = coverOf(s, t);
+      if (cover === "unit") noSignal(px, s, art, t); // D45
+      else {
+        paint((cover && s.healthy) || s);
+        if (cover) tape(px, s.name, t); // D44
+      }
       drawStrip(px, s, art, t);
     }
     if (evy) for (let i = 0; i < px.length; i++) if ((i & 3) !== 3) px[i] -= (px[i] * evy) >> 4;
@@ -1141,6 +1301,10 @@
     const out = new Set(["hud/bar_empty", "hud/digits", "hud/stars_L", "hud/stars_R"]);
     const p = plan(b), bgs = pictures(b);
     [p.left, p.right].forEach((s, i) => {
+      out.add(stripOf(s, "LR"[i]));
+      if (s.co && s.co !== "none") out.add(`face/${s.co}`);
+      if (s.hidden === "unit") return out.add("hud/no_signal");
+      if (s.hidden && s.hpAfter <= 0) out.add("hud/no_signal"); // D46
       if (s.sea) for (const part of s.dived ? ["_dive"] : ["", "_waves"]) out.add(`units/${s.unit}${part}_${codeOf(s.army)}`);
       else if (s.air) {
         out.add(`units/${s.unit}_${codeOf(s.army)}`);
@@ -1162,8 +1326,7 @@
       for (const c of s.clips) out.add(`fx/${CLIPS[c.clip].img || c.clip}`);
       for (const b of s.booms) out.add(b.kind === "air" ? "fx/boom_air" : b.kind === "wreck" ? "fx/wreck" : b.kind === "splash" ? `fx/splash_${b.lit ? "shell_" : ""}${"LR"[i]}` : "fx/boom");
       if (s.booms.some((x) => x.kind === "shell")) out.add("fx/shell");
-      out.add(`bg/${bgs[i]}`); out.add(stripOf(s, "LR"[i]));
-      if (s.co && s.co !== "none") out.add(`face/${s.co}`);
+      out.add(`bg/${bgs[i]}`);
     });
     return [...new Set([...out].map((name) => pictureName(art, name)))];
   }
@@ -1198,7 +1361,7 @@
     return stop;
   }
 
-  return { VERSION, W, H, FPS, FRAMES, attackerSide, battle, background, needs, problem, plan, draw, play, figures, flies, sails: isShip };
+  return { VERSION, W, H, FPS, FRAMES, attackerSide, battle, background, needs, problem, plan, draw, play, figures, flies, sails: isShip, movable, offsetProblems };
 });
 // ==== end of the engine ====
 (function () {
@@ -1289,7 +1452,7 @@
   }
   async function loadArt() {
     const id = ++art.id, images = {}, bad = [];
-    let status;
+    let status, offsets = null; // offsets: where custom art has its guns (the engine's D47). Optional
     try {
       if (settings.source === "remote") {
         const base = settings.remoteBaseUrl.trim().replace(/\/?$/, "/");
@@ -1297,18 +1460,21 @@
         else {
           const get = async (path) => { const r = await fetch(base + path); if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`); return r; };
           const { files } = await (await get("manifest.json")).json();
+          offsets = await get("offsets.json").then((r) => r.json()).catch(() => null);
           await Promise.all(files.map(async (f) => { try { images[f] = await pixels(await (await get(f + ".png")).blob()); } catch (e) { bad.push(f); } }));
         }
       } else {
         const blobs = {};
         await idb("readonly", (st) => { const cur = st.openCursor(); cur.onsuccess = () => { const c = cur.result; if (c) { blobs[c.key] = c.value; c.continue(); } }; });
+        if (blobs.offsets) { try { offsets = JSON.parse(await blobs.offsets.text()); } catch (e) { bad.push("offsets"); } delete blobs.offsets; }
         await Promise.all(Object.entries(blobs).map(async ([f, b]) => { try { images[f] = await pixels(b); } catch (e) { bad.push(f); } }));
       }
     } catch (e) { status = "could not load the art: " + e.message; }
     if (id !== art.id) return; // the source changed meanwhile
     art.images = images;
     art.status = status || `${Object.keys(images).length} pictures` + (bad.length ? `, ${bad.length} unreadable (${bad.slice(0, 3).join(", ")})` : "");
-    dbg("art:", art.status);
+    if (offsets) images.offsets = offsets;
+    dbg("art:", art.status, offsets ? `offsets for ${Object.keys(offsets).length} sheets` : "no offsets");
     updateStatus();
   }
   const reloadArt = () => (art.ready = loadArt());
@@ -1528,7 +1694,7 @@
     sync();
     const files = panel.querySelector("input[type=file]");
     files.addEventListener("change", async () => {
-      const found = [...files.files].map((f) => [/((?:units|fx|bg|hud|face)\/[a-z0-9_]+)\.png$/i.exec(f.webkitRelativePath || ""), f]).filter(([m]) => m);
+      const found = [...files.files].map((f) => [/((?:units|fx|bg|hud|face)\/[a-z0-9_]+)\.png$/i.exec(f.webkitRelativePath || "") || /^[^/]*\/(offsets)\.json$/.exec(f.webkitRelativePath || ""), f]).filter(([m]) => m);
       files.value = "";
       if (!found.length) return updateStatus("No art found. Pick the folder that contains units, fx, bg, hud and face.");
       try { await idb("readwrite", (st) => { found.forEach(([m, f]) => st.put(f, m[1])); }); } catch (e) { return updateStatus("Import failed: " + e); }
