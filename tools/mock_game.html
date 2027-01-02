@@ -253,6 +253,15 @@ async function runGroup(group) {
   { const s = (army) => ({ unit: "tank", army, co: "none", bg: "city_" + army, stars: 3, hp: 100, hpAfter: 50 }), b = { attacker: "left", left: s("rf"), right: s("bm") }, has = (art) => BattleScene.needs(b, art).filter((n) => /_(rf|os|unknown)/.test(n)).sort().join();
     ok("no art: all from the unknown army", has({}) === "bg/city_unknown_b,hud/strip_unknown,units/tank_unknown" || has({}) === "bg/city_unknown,hud/strip_unknown,units/tank_unknown", has({}));
     ok("own tank, the rest unknown", /units\/tank_rf/.test(has({ "units/tank_rf": 1 })) && /strip_unknown/.test(has({ "units/tank_rf": 1 })), has({ "units/tank_rf": 1 })); }
+  // a mech's machine gun: its army's own sheets, if all those the battle needs are there (D49)
+  { const s = (unit, bg) => ({ unit, army: unit === "mech" ? "uw" : "bm", co: "none", bg, stars: 1, hp: 100, hpAfter: 50 }), own = (foe, ...names) => { const b = { attacker: "left", left: s("mech", "river"), right: foe };
+      return BattleScene.needs(b, Object.fromEntries(names.map((n) => [`units/${n}`, 1]))).filter((n) => /^units\/(mech|infantry).*_(uw|unknown)/.test(n)).map((n) => n.slice(6)).sort().join(); };
+    const low = s("infantry", "plain"), high = s("infantry", "mountain"), gun = "mech_gun_uw_river", up = gun + "_up", tank = s("tank", "plain"); let got;
+    ok("no mech_gun: infantry", (got = own(low, "infantry_uw_river")) === "infantry_uw_river", got);
+    ok("mech_gun: used", (got = own(low, gun)) === gun, got);
+    ok("mech_gun without the raised one: infantry", (got = own(high, gun)) === "infantry_unknown_river,infantry_unknown_river_up", got);
+    ok("mech_gun with the raised one: used", (got = own(high, gun, up)) === `${gun},${up}`, got);
+    ok("bazooka: never mech_gun", (got = own(tank, gun, up, "mech_uw_river")) === "mech_uw_river", got); }
   // size
   for (const [mode, mw, mh, w, h] of [["box", 20, 15, 240, 160], ["box", 40, 40, 240, 160], ["box", 10, 10, 160, 107], ["full", 20, 15, 320, 213], ["full", 10, 20, 160, 107]]) {
     S.display = mode; const old = [maxX, maxY]; [maxX, maxY] = [mw, mh]; B.play(null, 100); const c = document.querySelector(".ba-scene canvas").style;

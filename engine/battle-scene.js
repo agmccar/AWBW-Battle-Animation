@@ -190,6 +190,9 @@
  *       A rocket or shell ends at the same frame as ever, so one moved far back can vanish sooner before the middle line.
  *   D48 A mech's rocket has three drawings on the cartridge (ROCKET). Any army can have another (author, 2027-01-01): the one its "rocket" in art.armies names, or
  *       else its own fx/rocket_<army>. Without either the 15 armies AW2 doesn't have fire Orange Star's, never a black one (D17). See rocketFor().
+ *   D49 The cartridge draws a mech that uses its machine gun as infantry [p4_mech0_infantry0] [p4_look_mech]. That only works if an army's mechs and infantry look alike, so any
+ *       army can have units/mech_gun_<army> for it (author, 2027-01-02), also _river, _up and _river_up; no _down, because of D19. They are used if all those the battle
+ *       needs are there, so that a mech never changes its looks halfway; otherwise it is infantry as on the cartridge. With them a mech has its own offsets (D47). See mechGunSheets().
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -864,12 +867,20 @@
 
   // Everything that moves on one side: { img, sx, w, h, x, y, depth, pale, raw, blink }; higher depth is nearer
   // In a river the water hides the legs: separate drawings [bm_inf_os_inf4] [p3_natriver]
-  // A mech with its machine gun is drawn as infantry [p4_mech0_infantry0] [p4_look_mech]
+  // A mech with its machine gun is drawn as infantry [p4_mech0_infantry0] [p4_look_mech], unless its army has sheets for that (D49)
   // Its bazooka comes with drawings of its own. weapon: see plan()
-  const unitSheet = (s) => `units/${s.weapon === "bazooka" ? "mech" : "infantry"}_${codeOf(s.army)}${s.bg === "river" ? "_river" : ""}`;
+  const sheetEnd = (s) => `_${codeOf(s.army)}${s.bg === "river" ? "_river" : ""}`;
+  // The army's own sheets that a side of a plan would use for a mech with its machine gun, there or not. None for anything else
+  function mechGunSheets(s) {
+    if (s.unit !== "mech" || s.weapon === "bazooka") return [];
+    const level = "units/mech_gun" + sheetEnd(s);
+    return turnsGun(s.unit, s.aim) ? [level, `${level}_${s.aim}`] : [level];
+  }
+  const hasMechGun = (s, art) => { const own = mechGunSheets(s); return own.length > 0 && own.every((name) => art[name]); };
+  const unitSheet = (s, art) => `units/${s.weapon === "bazooka" ? "mech" : hasMechGun(s, art) ? "mech_gun" : "infantry"}${sheetEnd(s)}`;
   // Aiming up or down has a sheet of its own with two cells, aim and fire. Soldiers raise or lower the gun 22 frames before they first
   // fire and keep it there; those who don't fire never do.
-  const aimSheet = (s) => `${unitSheet(s)}_${s.aim}`;
+  const aimSheet = (s, art) => `${unitSheet(s, art)}_${s.aim}`;
   const mover = (img, sx, size, x, y, depth, more) => ({ img, sx, w: size, h: size, x, y, depth, ...more });
   const jumpAt = (s, t) => { for (const h of s.hops) if (t >= h && t < h + JUMP.length) return JUMP[t - h]; return 0; };
   const hopAt = (s, t) => jumpAt(s, t) * (s.vehicle ? s.vehicle.hop : 1);
@@ -879,39 +890,39 @@
   const EFFECT = { gun: "gun", flak: "gun", copter_gun: "gun", cruiser_gun: "gun", cannon: "cannon", broadside: "cannon", shell: "cannon", bazooka: "bazooka", rockets: "rockets",
     missiles: "missiles", copter_missiles: "missiles", jet: "missiles", cruise: "missiles", torpedo: "torpedo", bombs: "bombs" }; // by weapon
   const effectOf = (s) => (s.unit === "piperunner" ? "cannon" : EFFECT[s.weapon]);
-  // What can be moved for a unit. A mech with its machine gun is an infantry soldier
+  // What can be moved for a unit. A mech drawn as infantry goes by infantry's; the gun and casing of "mech" are for its own sheets (D49)
   function effects(unit) {
     if (unit === "infantry") return ["gun", "gun_up", "gun_down", "casing", "casing_up", "casing_down"];
-    if (unit === "mech") return ["bazooka"];
+    if (unit === "mech") return ["bazooka", "gun", "gun_up", "casing", "casing_up"];
     const v = VEHICLES[unit];
     if (!v || v.unarmed) return [];
     const main = effectOf({ unit, weapon: v.main }), gun = v.gun || main === "gun";
     return [...(!main || main === "gun" ? [] : [main]), ...(gun ? ["gun"] : []), ...(gun && !v.sea ? ["gun_up"] : []), ...(v.indirect || v.air || v.sea ? [] : ["dust"])];
   }
-  const movedAs = (s) => (SOLDIERS.has(s.unit) ? (s.weapon === "bazooka" ? "mech" : "infantry") : s.unit); // whose offsets it uses
+  const movedAs = (s, art) => (SOLDIERS.has(s.unit) ? (s.weapon === "bazooka" || hasMechGun(s, art) ? "mech" : "infantry") : s.unit); // whose offsets it uses
   const aimEnd = (s) => (turnsGun(s.unit, s.aim) ? `_${s.aim}` : ""); // a mech firing down keeps its gun level (D19)
   // The sheet on screen while the effect shows
-  function sheetWith(s, effect) {
-    if (!s.vehicle) return turnsGun(s.unit, s.aim) ? aimSheet(s) : unitSheet(s);
+  function sheetWith(s, effect, art) {
+    if (!s.vehicle) return turnsGun(s.unit, s.aim) ? aimSheet(s, art) : unitSheet(s, art);
     if (s.sea || s.air) return `units/${s.unit}${s.dived ? "_dive" : ""}_${codeOf(s.army)}`;
     return vehicleSheet(s) + (s.aim === "up" && !s.vehicle.ds && effect !== "dust" ? "_up" : "");
   }
   const isOffset = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isInteger);
   // An aim without an offset of its own uses the level one, and a casing without one goes with its flash
   function offsetOf(s, art, effect) {
-    const own = (tweaksOf(s.army, art).offsets || {})[movedAs(s)];
-    if (!own || !art[sheetWith(s, effect)]) return [0, 0];
+    const own = (tweaksOf(s.army, art).offsets || {})[movedAs(s, art)];
+    if (!own || !art[sheetWith(s, effect, art)]) return [0, 0];
     const end = aimEnd(s), names = effect === "gun" ? ["gun" + end, "gun"] : effect === "casing" ? ["casing" + end, "casing", "gun" + end, "gun"] : [effect];
     const found = names.find((n) => isOffset(own[n]));
     return found ? own[found] : [0, 0];
   }
   // For a tool that sets offsets: which army's and unit's they are and, for each effect, whether this battle shows it, a frame where it can be seen
-  // (bombs and some dust come out from behind the unit), and the sheet it goes with
-  function movable(s) {
-    const unit = movedAs(s), list = effects(unit), main = effectOf(s), end = main === "gun" ? aimEnd(s) : "", pick = (e) => (list.includes(e + end) ? e + end : e);
+  // (bombs and some dust come out from behind the unit), and the sheet it goes with. art: as for needs(); it decides which sheet a mech uses (D49)
+  function movable(s, art = {}) {
+    const unit = movedAs(s, art), list = s.weapon === "bazooka" ? ["bazooka"] : effects(unit), main = effectOf(s), end = main === "gun" ? aimEnd(s) : "", pick = (e) => (list.includes(e + end) ? e + end : e);
     const now = s.shooters ? [pick(main), ...(!s.vehicle && main === "gun" ? [pick("casing")] : [])] : [], clips = s.clips.filter((c) => c.own);
     const first = clips.length ? Math.min(...clips.map((c) => Math.max(c.t + CLIPS[c.clip].steps.find((st) => st[1] >= 0)[0], c.from || 0))) : Math.min(...Object.values(s.fireAt));
-    return { army: codeOf(s.army), unit, effects: list.map((key) => (key === "dust" ? { key, used: !!s.shift, at: RUN_AT + (s.vehicle.ds ? 9 : 1), sheet: sheetWith(s, key) } : { key, used: now.includes(key), at: first + (main === "bombs" ? 40 : 4), sheet: sheetWith(s, key) })) };
+    return { army: codeOf(s.army), unit, effects: list.map((key) => (key === "dust" ? { key, used: !!s.shift, at: RUN_AT + (s.vehicle.ds ? 9 : 1), sheet: sheetWith(s, key, art) } : { key, used: now.includes(key), at: first + (main === "bombs" ? 40 : 4), sheet: sheetWith(s, key, art) })) };
   }
   // What is wrong with the contents of an armies.json, as a list of texts
   const isTable = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -945,7 +956,7 @@
     const out = [], dx = s.sea ? 0 : s.air ? (s.attacking && !s.single ? Math.min(0, t - 51) : 0) : s.attacking && s.shift ? -9 - enter(t) : 0; // aircraft arrive 1 px a frame
     if (s.air) aircraft(s, t, out, move);
     else if (s.sea) ship(s, t, out);
-    else (s.vehicle ? (s.vehicle.ds ? giant : vehicles) : soldiers)(s, t, dx, out, move);
+    else (s.vehicle ? (s.vehicle.ds ? giant : vehicles) : soldiers)(s, t, dx, out, move, art);
     incoming(s, t, dx, out);
     for (const c of s.clips) {
       const def = CLIPS[c.clip], st = cellOf(def.steps, t - c.t), [ox, oy] = c.own ? move(effectOf(s)) : [0, 0];
@@ -1109,8 +1120,8 @@
     });
   }
 
-  function soldiers(s, t, dx, out, move) {
-    const [gunX, gunY] = move("gun"), [caseX, caseY] = move("casing"), level = s.aim === "level", turned = turnsGun(s.unit, s.aim), sheet = unitSheet(s), muzzle = muzzleOf(s), bazooka = s.weapon === "bazooka", hop = hopAt(s, t);
+  function soldiers(s, t, dx, out, move, art) {
+    const [gunX, gunY] = move("gun"), [caseX, caseY] = move("casing"), level = s.aim === "level", turned = turnsGun(s.unit, s.aim), sheet = unitSheet(s, art), muzzle = muzzleOf(s), bazooka = s.weapon === "bazooka", hop = hopAt(s, t);
     const order = (SHOOT[s.name][s.n] || []);
     s.spots.forEach(([x0, y0], f) => {
       const fell = s.falls[f] !== undefined && t >= s.falls[f] ? t - s.falls[f] : -1;
@@ -1122,7 +1133,7 @@
         out.push(mover(sheet, cell * 32, 32, x + kx - (u >= 8 && u < 28 ? 1 : 0), y + ky + hop, y0));
         return;
       }
-      out.push(mover(turned && t >= at - 22 ? aimSheet(s) : sheet, pose(s, f, order.indexOf(f), t) * 32, 32, x + kx, y + ky + hop, y0));
+      out.push(mover(turned && t >= at - 22 ? aimSheet(s, art) : sheet, pose(s, f, order.indexOf(f), t) * 32, 32, x + kx, y + ky + hop, y0));
       if (at === undefined) return;
       if (level && t >= at - 22 && t < at) out.push(mover("fx/mg", 160, 8, x + muzzle.speck[0] + gunX, y + muzzle.speck[1] + gunY, y0 + 8));
       if (u < 0 || u >= SHOTS * SHOT_EVERY) return;
@@ -1313,9 +1324,9 @@
         if (!s.vehicle.ds && (s.weapon === "gun" || s.weapon === "flak")) out.add(s.aim === "up" && s.unit !== "neotank" ? "fx/tank_mg_up" : "fx/tank_mg");
         if (s.aim === "up" && !s.vehicle.ds) out.add(`${vehicleSheet(s)}_up`);
       } else {
-        out.add(unitSheet(s));
+        out.add(unitSheet(s, art));
         if (s.weapon === "gun") out.add("fx/mg");
-        if (turnsGun(s.unit, s.aim)) out.add(aimSheet(s));
+        if (turnsGun(s.unit, s.aim)) out.add(aimSheet(s, art));
         if (s.aim !== "level") out.add("fx/mg_aim");
       }
       if (GUNFIRE.has(s.foeWeapon)) out.add("fx/mg");
@@ -1357,5 +1368,5 @@
     return stop;
   }
 
-  return { VERSION, W, H, FPS, FRAMES, attackerSide, battle, background, needs, problem, plan, draw, play, figures, flies, sails: isShip, movable, rocketFor, armyProblems };
+  return { VERSION, W, H, FPS, FRAMES, attackerSide, battle, background, needs, problem, plan, draw, play, figures, flies, sails: isShip, movable, rocketFor, mechGunSheets, armyProblems };
 });

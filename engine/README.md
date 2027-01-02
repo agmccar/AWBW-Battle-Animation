@@ -60,8 +60,8 @@ cartridge's. An image that isn't there is passed over. `rocketFor(army, art)` te
 
 `offsets` move effects for art with its guns in other places (D47). `[x, y]` is in whole pixels from the usual place: x towards the enemy, y down. Any of the 20 armies can have them. They count only while the army's own sheet is
 on screen, not the `unknown` one. The effects are `gun`, `cannon` (also artillery, battleship, Piperunner), `bazooka`, `rockets`, `missiles`, `torpedo`, `bombs`
-and `dust`; `gun_up`, `gun_down`, `casing`, `casing_up` and `casing_down` are optional and otherwise follow `gun`. A mech's machine gun goes by `infantry`.
-`movable(plan.left)` lists what a side has, and `armyProblems(armies)` what is wrong with a file. `../tools/merge_armies.py` adds an artist's file to ours.
+and `dust`; `gun_up`, `gun_down`, `casing`, `casing_up` and `casing_down` are optional and otherwise follow `gun`. A mech's machine gun goes by `infantry`,
+or by `mech` if the army's own `mech_gun_` sheets are used (D49). `movable(plan.left, art)` lists what a side has, and `armyProblems(armies)` what is wrong with a file. `../tools/merge_armies.py` adds an artist's file to ours.
 
 ### Pictures
 
@@ -69,10 +69,11 @@ You supply the pictures. Everything is drawn as it looks on the **left**; the en
 
 | Name | Size | What |
 |---|---|---|
-| `units/infantry_<army>` | 9 cells of 32×32 | aim, fire, run 1-6, ready. Also used for a mech with its machine gun |
+| `units/infantry_<army>` | 9 cells of 32×32 | aim, fire, run 1-6, ready. Also used for a mech with its machine gun, unless the army has `mech_gun_` |
 | `units/infantry_<army>_river` | same | the same, with the legs under water |
 | `units/infantry_<army>_up`, `_down`, `_river_up` | 2 cells of 32×32 | aim, fire, with the gun pointing up or down |
 | `units/mech_<army>`, `_river` | 10 cells of 32×32 | with the bazooka: aim, fire, recoil, run 1-6, spent |
+| `units/mech_gun_<army>`, `_river`, `_up`, `_river_up` | as `infantry_` | optional: a mech with its machine gun, for armies whose mechs don't look like their infantry. Used only if all those a battle needs are there: `mech_gun_<army>_up` also needs `mech_gun_<army>` (D49). `mechGunSheets(plan.left)` lists them |
 | `units/tank_<army>`, `mdtank_`, `neotank_` | 9 cells of 64×64 | hull's top left corner at (24, 12): still, drive 1-3, brake, cannon 1-4 |
 | `units/tank_gun_<army>`, `mdtank_gun_`, `neotank_gun_` | 6 cells of 64×64 | the same, crew at the machine gun: still, drive 1-3, brake, firing |
 | `units/recon_<army>` | 6 cells of 64×64 | the same as `tank_gun_` |

@@ -78,12 +78,12 @@
   function source(name) {
     if (Sprites.own.has(name)) return { from: "yours", used: name };
     if (onSite.has(name)) return { from: "site", used: name };
-    if (known.get(name).optional) return { from: "optional", used: rocketOf(known.get(name).army) };
+    if (known.get(name).optional) return { from: "optional", used: isRocket(name) ? rocketOf(known.get(name).army) : source(name.replace("mech_gun", "infantry")).used };
     const black = as(name, "unknown"), used = $("fill").value === "os" && !Sprites.own.has(black) ? as(name, "os") : black;
     return { from: "stand-in", used };
   }
   const imageOf = async (used) => (Sprites.own.has(used) ? Sprites.own.get(used).image : siteArt(used));
-  const everything = new Proxy({}, { get: (_, name) => (name === "armies" || String(name).startsWith("fx/") ? present[name] : true) }); // makes needs() list the names before any stand-ins. Rockets have none (D48)
+  const everything = new Proxy({}, { get: (_, name) => (name === "armies" || /^fx\/|^units\/mech_gun_/.test(String(name)) ? present[name] : true) }); // makes needs() list the names before any stand-ins. Rockets and mech_gun have none (D48, D49)
   async function artFor(names) {
     const art = {};
     // The engine looks for a missing army's image under "unknown", so the stand-in goes there, whichever one it is
@@ -163,8 +163,8 @@
     listOffsets(); listRockets();
     if (!plan) { show(0); $("sheets").replaceChildren(); return; }
     show(t); if (playing) play();
-    // An army's own rocket is listed even if there is none yet, in place of the one it fires for now
-    const slots = [...new Set(names.map((n) => (isRocket(n) ? null : n)).filter(Boolean).concat(firing().map((army) => `fx/rocket_${army}`)))].sort((x, y) => rank(x) - rank(y));
+    // An army's own rocket is listed even if there is none yet, in place of the one it fires for now. So are its sheets for a mech with a machine gun
+    const slots = [...new Set(names.filter((n) => !isRocket(n)).concat(firing().map((army) => `fx/rocket_${army}`), SIDES.filter((s) => plan[s].hidden !== "unit").flatMap((s) => S.mechGunSheets(plan[s]))))].sort((x, y) => rank(x) - rank(y));
     await listSheets($("sheets"), slots, () => mine === ticket);
   }
 
@@ -192,7 +192,7 @@
       found = upward(key).find((k) => e[k]); return found ? e[found] : [0, 0]; };
   function listOffsets() {
     if (!plan) return $("offsets").replaceChildren();
-    const sides = SIDES.map((s) => ({ side: s, ...S.movable(plan[s]) })).map((m) => ({ ...m, entry: `${m.unit}_${m.army}`, of: [m.army, "offsets", m.unit] })), boxes = [];
+    const sides = SIDES.map((s) => ({ side: s, ...S.movable(plan[s], art) })).map((m) => ({ ...m, entry: `${m.unit}_${m.army}`, of: [m.army, "offsets", m.unit] })), boxes = [];
     const again = () => { // the numbers and the picture after a change; the boxes stay, so that typing isn't interrupted
       art.armies = Armies.all(); listMine();
       for (const b of boxes) { const at = placeOf(b.of, b.key); b.inputs.forEach((i, n) => { if (i !== document.activeElement) i.value = at[n]; }); b.reset.disabled = !Armies.isOwn([...b.of, b.key]); }
@@ -215,6 +215,10 @@
   }
 
   // ---------------------------------------------------------------- sheets, cell by cell
+  // What the scene does while an army has no such image. For mech_gun sheets, also which other one has to be there (D49)
+  const without = (used) => (isRocket(used) ? `This army has no rocket of its own. The scene uses ${used.slice(3)}.png. ` : `This army has no image for this sheet. The scene uses ${/_unknown(_|$)/.test(used) ? "the infantry placeholder" : used.split("/")[1] + ".png"}. `);
+  const lacking = (name) => (name.startsWith("units/mech_gun_") && name.endsWith("_up") && !has(name.slice(0, -3)) ? [name.slice(0, -3)] : plan ? SIDES.map((s) => S.mechGunSheets(plan[s])).filter((own) => own.includes(name)).flat().filter((n) => !has(n)) : []);
+  function partner(name) { const other = has(name) && lacking(name)[0]; return other ? `This scene also needs ${other.split("/")[1]}.png. Until then, it uses the infantry sheets. ` : ""; }
   const link = (text, href, file) => make("a", { href, download: file }, text);
   async function slot(name) {
     const k = known.get(name), { from, used } = source(name), image = await imageOf(used), n = k.cells.length, w = k.w / n, zoom = w > 100 ? 1 : 2, file = name.split("/")[1] + ".png";
@@ -229,12 +233,12 @@
     choose.onclick = () => pick.click();
     pick.onchange = () => { if (pick.files.length) take([...pick.files], name); };
     const line = make("p", {}, make("b", {}, file), ` ${k.w}x${k.h}${n > 1 ? `, ${n} cells of ${w}x${k.h}` : ""}. ${k.note ? k.note + ". " : ""}`,
-      { yours: "This is your image. ", site: "", optional: `This army has no rocket of its own. The scene uses ${used.slice(3)}.png. `, "stand-in": `This army has no image for this sheet. The scene uses ${/_os(_|$)/.test(used) ? "the Orange Star image" : "a placeholder"}. ` }[from], choose, pick, " ");
+      { yours: "This is your image. ", site: "", optional: without(used), "stand-in": `This army has no image for this sheet. The scene uses ${/_os(_|$)/.test(used) ? "the Orange Star image" : "a placeholder"}. ` }[from], partner(name), choose, pick, " ");
     if (from === "yours") {
       const off = make("button", {}, "Remove"); off.onclick = async () => { await Sprites.remove(name); refresh(); };
       const mine = make("button", {}, "Download"); mine.onclick = () => saveAs(Sprites.own.get(name).blob, file);
       line.append(off, " ", mine);
-    } else line.append(onSite.has(name) ? link("Download", `art/${name}.png`, file) : from === "optional" ? (onSite.has(used) ? link(`Download ${used.slice(3)}.png`, `art/${used}.png`, used.slice(3) + ".png") : "") : link("Download the Orange Star image", `art/${as(name, "os")}.png`, file));
+    } else line.append(onSite.has(name) ? link("Download", `art/${name}.png`, file) : from === "optional" && !/_unknown(_|$)/.test(used) ? (onSite.has(used) ? link(`Download ${used.split("/")[1]}.png`, `art/${used}.png`, used.split("/")[1] + ".png") : "") : link("Download the Orange Star image", `art/${as(name, "os").replace("mech_gun", "infantry")}.png`, file));
     const table = make("table", { className: "cell", border: 1 }, cells, labels), box = make("div", { className: "slot" }, line, table);
     box.dataset.name = name;
     return box;

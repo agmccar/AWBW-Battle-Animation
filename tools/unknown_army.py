@@ -22,7 +22,7 @@ def make(out):
     for p in sorted(Path(out).glob("*/*.png")):
         if p.parent.name == "fx": continue  # an army without a rocket of its own fires the cartridge's (D48)
         name = re.sub(r"_os(?=_|$)", "_unknown", p.stem)
-        if name == p.stem: continue
+        if name == p.stem or p.stem.startswith("mech_gun_"): continue  # without mech_gun sheets a mech is drawn as infantry (D49)
         img = np.array(Image.open(p).convert("RGBA"))
         img[img[..., 3] > 0, :3] = SCENERY if p.parent.name == "bg" else COLOR
         Image.fromarray(img).save(p.with_name(name + ".png")); n += 1

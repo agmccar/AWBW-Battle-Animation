@@ -70,7 +70,7 @@ def read_art():
     wrong += [f"two images are called {s}" for s in {s for s in stems if stems.count(s) > 1}]
     if not names: wrong = [f"no art in {ART}"]
     if wrong: sys.exit("Can't build:\n  " + "\n  ".join(wrong))
-    return names, kinds
+    return names, dict(sorted(kinds.items()))
 
 
 def clean(path):
@@ -105,15 +105,15 @@ def downloads(names, kinds):
     for u in sheets.UNITS: pack("unit_" + u, pngs(n for n in names if unit_of(n) == u))
     blank = {n: template(ART / (n + ".png"), kinds[split(n)[0]]["cells"]) for n in names if split(n)[1] == "os" and split(n)[0] not in sheets.OPTIONAL}
     todo = {a: {name: data for n, data in blank.items() if (name := split(n)[0].replace("*", a)) not in {*names, *NO_SHEET}} for a in sheets.ARMIES}  # sheets not drawn yet
-    extra = {a: {name: template(ART / (like + ".png"), kinds[kind]["cells"]) for kind, like in sheets.OPTIONAL.items() if (name := kind.replace("*", a)) not in names}
+    extra = {a: {name: template(ART / (like.replace("*", "os") + ".png"), kinds[kind]["cells"]) for kind, like in sheets.OPTIONAL.items() if (name := kind.replace("*", a)) not in names}
              for a in sheets.ARMIES if a not in (*sheets.CARTRIDGE, "unknown")}  # optional ones, which aren't counted
     templates = [a for a in sheets.ARMIES if todo[a] or extra.get(a)]
     for a in templates: pack("template_" + a, {name + ".aseprite": data for name, data in {**todo[a], **extra.get(a, {})}.items()})
 
     def done(a): return f"{len(blank) - len(todo[a])} of {len(blank)} sheets, " if todo[a] else ""
     def left(a):
-        n = len(todo[a])
-        return " and ".join(([f"{n} sheet{'s' if n > 1 else ''}"] if n else []) + (["the optional rocket"] if extra.get(a) else [])) + ", "
+        counts = ((len(todo[a]), ""), (len(extra.get(a, {})), "optional "))
+        return " and ".join(f"{n} {what}sheet{'s' if n > 1 else ''}" for n, what in counts if n) + ", "
 
     def table(group):
         rows = "".join(f'<tr><td><a href="art/{n}.png" download>{n.split("/")[1]}.png</a></td><td>{kinds[split(n)[0]]["w"]}x{kinds[split(n)[0]]["h"]}</td>'

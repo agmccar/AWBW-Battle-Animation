@@ -29,13 +29,17 @@ RAISED = ["ready", "firing", "between shots"]
 WAVES = steps("waves", 4)
 
 CELLS = {
-    "units/infantry_*": (SOLDIER, "Also used for a mech that fires its machine gun"),
+    "units/infantry_*": (SOLDIER, "Also used for a mech that fires its machine gun, if the army has no mech_gun sheets"),
     "units/infantry_*_river": (SOLDIER, "In a river. The water covers the legs"),
     "units/infantry_*_up": (["aim", "fire"], "Aims up at a mountain or an aircraft"),
     "units/infantry_*_down": (["aim", "fire"], "Aims down from a mountain"),
     "units/infantry_*_river_up": (["aim", "fire"], "In a river, aims up"),
     "units/mech_*": (BAZOOKA, "With the bazooka"),
     "units/mech_*_river": (BAZOOKA, "With the bazooka, in a river"),
+    "units/mech_gun_*": (SOLDIER, "Optional. A mech that fires its machine gun"),
+    "units/mech_gun_*_river": (SOLDIER, "Optional. In a river. The water covers the legs"),
+    "units/mech_gun_*_up": (["aim", "fire"], "Optional. Aims up at a mountain or an aircraft. The scene also needs the mech_gun sheet"),
+    "units/mech_gun_*_river_up": (["aim", "fire"], "Optional. In a river, aims up. The scene also needs the mech_gun river sheet"),
     "units/recon_*": ([*DRIVE, "firing"], ""),
     "units/recon_*_up": (RAISED, "Aims up at a mountain or an aircraft"),
     "units/antiair_*": ([*DRIVE, *steps("firing", 2)], ""),
@@ -118,7 +122,7 @@ VIEWS = {"bg/city_neutral": "Includes the sky", "bg/city_neutral_b": "Used on th
 
 
 # Images an army can have but doesn't need -> the image that shows their size and serves as the reference in their template
-OPTIONAL = {"fx/rocket_*": "fx/rocket"}
+OPTIONAL = {"fx/rocket_*": "fx/rocket", **{f"units/mech_gun_*{end}": f"units/infantry_*{end}" for end in ("", "_river", "_up", "_river_up")}}
 
 
 def describe(name):

@@ -14,6 +14,7 @@
     }
   },
   "rf": {
+    "rocket": "rocket_round",
     "offsets": {
       "infantry": {
         "gun": [5, -4]
