@@ -20,7 +20,7 @@
  *   look before a "Fire", let AWBW handle it as usual, and play the scene on a canvas over the map.
  * - AWBW's own data is never changed or delayed. Only the look of the result is held back: copies of the two units stand in
  *   for the real ones until the scene ends. A click, a replay step or any new action ends it at once.
- * - Nothing plays unless both units and their HP are visible to the viewer.
+ * - Nothing plays unless both units are visible to the viewer. HP that AWBW gives as "?" (Sonja's units) stays hidden in the scene too.
  *
  * Built by tools/build_userscript.py from src/userscript.js and engine/battle-scene.js: edit those, not this file.
  * The engine knows how a scene looks and nothing about AWBW's page. This script knows the page and nothing about how a scene looks.
@@ -1519,8 +1519,10 @@
       if (!now || typeof now !== "object") return { why: `${role} hidden` };
       const u = P.units[now.units_id], span = u && unitSpan(now.units_id);
       if (!visible(span)) return { why: `${role} not visible` };
-      const hp = Number(u.units_hit_points), after = Number(now.units_hit_points);
-      if (!(hp > 0 && hp <= 10) || !(after <= 10)) return { why: `${role}'s HP not known` };
+      // "?" is the HP of a Sonja unit to her opponents. AWBW still sends 0 if it is destroyed. The engine draws it at full HP under its tape (D44, D46)
+      const secret = u.units_hit_points === "?" || now.units_hit_points === "?";
+      const after = now.units_hit_points === "?" ? 10 : Number(now.units_hit_points), hp = secret ? 10 : Number(u.units_hit_points);
+      if (!(hp > 0 && hp <= 10) || !(after <= 10)) return { why: `${role}'s HP not understood` };
       const player = P.players[u.units_players_id] || {}, x = Number(u.units_x), y = Number(u.units_y), t = tile(x, y);
       const army = P.colors[u.units_players_id] || u.countries_code || player.countries_code, co = norm(player.co_name);
       const unit = UNIT_NAMES[norm(u.units_name)] || norm(u.units_name);
@@ -1531,6 +1533,7 @@
         unit, army, bg, dived: unit === "sub" && ["D", "Y"].includes(u.units_sub_dive), stars: Number(t && t.terrain_defense) || 0,
         co, ammo: /^\d+$/.test(u.units_ammo) ? Number(u.units_ammo) : undefined, // before the shot; unknown counts as loaded
         hp: Math.ceil(hp) * 10, hpAfter: Math.min(Math.ceil(hp), Math.max(0, Math.ceil(after))) * 10, // AWBW shows whole HP only (D3)
+        hidden: secret ? "hp" : undefined,
       };
     }
     const { attacker: a, defender: d } = sides;

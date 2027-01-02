@@ -21,7 +21,7 @@ common terrain are in since; that version has only run on the mock page. Details
 | Capture | **Lua edits RAM** to set up matchups. The ROM and `.sav` are never modified |
 | Map during a scene | **Results are held until the scene closes** (HP, explosion). A click skips; a new action ends it early |
 | First public release | Sound, CO faces, speed setting |
-| Hidden HP (Sonja) | The unit is drawn solid at 10 HP under a **worn video tape** effect, with grain in the HP bar and no number (author, 2026-12-31). If it is destroyed, the tape still shows it whole, then "no signal" at frames 200-239, then the real picture with a 0. In the engine: `hidden: "hp"`, D44 and D46. The userscript doesn't use it yet: an attack with a `"?"` HP still plays no scene |
+| Hidden HP (Sonja) | The unit is drawn solid at 10 HP under a **worn video tape** effect, with grain in the HP bar and no number (author, 2026-12-31). If it is destroyed, the tape still shows it whole, then "no signal" at frames 200-239, then the real picture with a 0. In the engine: `hidden: "hp"`, D44 and D46. The userscript uses it for every unit whose HP AWBW gives as `"?"` |
 | Unit hidden by fog | **TV static** over its half is in the engine for this (`hidden: "unit"`, D45), e.g. for a hit by an indirect unit out of sight. When to play it is open, §6. Until then: no scene |
 | Never | Pipe seam attacks (`AttackSeam`): AW2 has no battle animation for them (author) |
 

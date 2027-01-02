@@ -37,7 +37,7 @@
 const q = new URLSearchParams(location.search);
 let [maxX, maxY] = (q.get("map") || "20x15").split("x").map(Number);
 let gameAnims = q.get("anims") !== "0", viewerColors = null;
-let playersInfo = { 1: { co_name: "Andy", countries_code: "os" }, 2: { co_name: "Olaf", countries_code: "bm" }, 3: { co_name: "Max", countries_code: "os" }, 4: { co_name: "Von Bolt", countries_code: "rf" } };
+let playersInfo = { 1: { co_name: "Andy", countries_code: "os" }, 2: { co_name: "Olaf", countries_code: "bm" }, 3: { co_name: "Max", countries_code: "os" }, 4: { co_name: "Von Bolt", countries_code: "rf" }, 5: { co_name: "Sonja", countries_code: "yc" } };
 let unitsInfo = {}, terrainInfo = {}, buildingsInfo = {};
 const map = document.getElementById("gamemap"), targetIcon = document.querySelector(".target-icon"), explosionIcon = document.querySelector(".destroy-icon");
 const eventScreen = document.querySelector(".event-screen"), explosions = [];
@@ -131,7 +131,11 @@ const CASES = {
   wood_and_hq: { units: two, terrain: [[1, 1, "Wood", 2], [2, 1, "Blue Moon HQ", 4]], act: [fire(0, 8, 1, 7)], scene: "left" },
   eliminated: { units: [[1, 1, 1, 10], [2, 2, 1, 3]], act: [fire(0, 10, 1, 0, { eliminated: {} })], scene: "left", booms: 1, box: true },
   hidden_unit: { units: two, act: [{ ...fire(0, 8, 1, 7), defender: "?" }], scene: null },
-  hidden_hp: { units: [[1, 1, 1, 10], [2, 2, 1, "?"]], act: [fire(0, 8, 1, "?")], scene: null },
+  sonja_defends: { units: [[1, 1, 1, 10], [5, 2, 1, "?"]], act: [fire(0, 8, 1, "?")], scene: "left", hides: "right 100" },
+  sonja_attacks: { units: [[1, 1, 1, 10, "Tank"], [5, 2, 1, "?", "Tank", "?"]], act: [fire(1, "?", 0, 6)], scene: "right", hides: "right 100", weapons: "cannon cannon" },
+  sonja_destroyed: { units: [[1, 1, 1, 10], [5, 2, 1, "?"]], act: [fire(0, 10, 1, 0)], scene: "left", booms: 1, hides: "right 0" },
+  sonja_attacks_and_is_destroyed: { units: [[1, 1, 1, 10, "Tank"], [5, 2, 1, "?"]], act: [fire(1, 0, 0, 10)], scene: "right", booms: 1, hides: "right 0" },
+  sonja_on_both_sides: { units: [[1, 1, 1, "?"], [5, 2, 1, "?"]], act: [fire(0, "?", 1, "?")], scene: "left", hides: "left 100,right 100" },
   unknown_unit: { units: [[1, 1, 1, 10], [2, 2, 1, 10, "Oozium"]], act: [fire(0, 8, 1, 9)], scene: null },
   terrain_without_art: { units: two, terrain: [[2, 1, "Teleporter", 0]], act: [fire(0, 8, 1, 7)], scene: null },
   two_cities: { units: two, terrain: [[1, 1, "Neutral City", 3], [2, 1, "Black Hole City", 3]], act: [fire(0, 8, 1, 7)], scene: "left" },
@@ -197,7 +201,7 @@ async function runGroup(group) {
   const clean = () => !document.querySelector(".ba-scene, .ba-ghost, .ba-held") && !document.documentElement.classList.contains("ba-holding");
   const plain = async (c, acts) => { const w = S.when; S.when = "off"; setup(c); for (const a of acts || c.act) handleResponse(a); await frame(); await wait(1100); const l = look(); S.when = w; return l; };
   await B.ready(); S.when = "always"; S.speed = 2;
-  const realPlay = BattleScene.plan; let sides = [], weather, weapons, dived; BattleScene.plan = (b) => { const p = realPlay(b), a = b.attacker; sides.push(a); weather = b.weather; dived = ["left", "right"].filter((k) => b[k].dived).join(); weapons = `${p[a].weapon} ${p[a === "left" ? "right" : "left"].weapon}`; return p; };
+  const realPlay = BattleScene.plan; let sides = [], weather, weapons, dived, hides; BattleScene.plan = (b) => { const p = realPlay(b), a = b.attacker; sides.push(a); weather = b.weather; hides = ["left", "right"].filter((k) => b[k].hidden === "hp").map((k) => `${k} ${b[k].hpAfter}`).join(); dived = ["left", "right"].filter((k) => b[k].dived).join(); weapons = `${p[a].weapon} ${p[a === "left" ? "right" : "left"].weapon}`; return p; };
   if (group < GROUPS - 1) for (const [name, c] of Object.entries(CASES).filter((_, i) => i % (GROUPS - 1) === group)) {
     const expected = await plain(c);
     setup(c); const before = hpShown(); sides = [];
@@ -205,6 +209,7 @@ async function runGroup(group) {
     ok(name + ": scene or not", (sides[0] || null) === c.scene, `${sides[0]} ${B.status().last}`);
     if (c.weapons) ok(name + ": weapons", weapons === c.weapons, weapons);
     if (c.dived !== undefined) ok(name + ": submerged", dived === c.dived, dived);
+    if (c.scene) ok(name + ": hidden HP", hides === (c.hides || ""), hides);
     if (c.picks) ok(name + ": weather", weather === c.picks, weather);
     if (c.scene) {
       await wait(1300); ok(name + ": result held after AWBW's own delay", hpShown() === before && B.status().playing);
