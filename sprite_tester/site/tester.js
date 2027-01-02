@@ -32,7 +32,7 @@
     u: ["Unit", Object.entries(units)], a: ["Army", NATIONS], t: ["Terrain", Object.entries(PLACES).map(([k, [label]]) => [k, label])], h: ["HP before", numbers(1)], x: ["HP after", numbers(0)],
     c: ["CO", [["none", "None"], ...COS.map((c) => [c, title(c)])]], v: ["Hidden", [["no", "No"], ["hp", "HP (Sonja)"], ["unit", "Unit (fog)"]]], o: ["Out of ammo"], d: ["Submerged"],
   };
-  const START = { left: { u: "tank", a: "rf", t: "plain", h: "10", x: "7", c: "andy", v: "no" }, right: { u: "tank", a: "bm", t: "plain", h: "10", x: "5", c: "olaf", v: "no" } };
+  const START = { left: { u: "infantry", a: "os", t: "plain", h: "1", x: "1", c: "andy", v: "no" }, right: { u: "infantry", a: "bm", t: "plain", h: "1", x: "1", c: "olaf", v: "no" } };
   for (const side of SIDES) {
     const table = make("table");
     for (const [key, [label, choices]] of Object.entries(FIELDS)) {
