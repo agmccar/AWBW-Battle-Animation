@@ -1,1 +1,23 @@
-{}
+{
+  "ci": {
+    "offsets": {
+      "infantry": {
+        "gun": [-2, 0]
+      }
+    }
+  },
+  "pl": {
+    "offsets": {
+      "infantry": {
+        "gun": [-3, 0]
+      }
+    }
+  },
+  "rf": {
+    "offsets": {
+      "infantry": {
+        "gun": [5, -4]
+      }
+    }
+  }
+}
